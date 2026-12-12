@@ -26,7 +26,7 @@ pub fn general(ui: &mut Ui, d: &mut Data) {
     button_preview(ui, d);
     let b = &mut d.cfg.button;
     let mut size = b.size as f32;
-    if ui.slider_row(id("size"), "Size", "", &mut size, 32.0, 72.0, 2.0, &|v| format!("{v:.0} px")) {
+    if ui.slider_row(id("size"), "Size", "", &mut size, 24.0, 128.0, 2.0, &|v| format!("{v:.0} px")) {
         b.size = size as u32;
     }
     let mut op = (b.idle_opacity * 100.0).round();
@@ -38,7 +38,7 @@ pub fn general(ui: &mut Ui, d: &mut Data) {
         b.fade_after = fade;
     }
     let mut hold = b.hold_ms as f32;
-    if ui.slider_row(id("hold"), "Hold to open", "How long to hold the button before the pie opens.", &mut hold, 150.0, 600.0, 25.0, &|v| format!("{v:.0} ms")) {
+    if ui.slider_row(id("hold"), "Hold to open", "How long to hold the button before the pie opens.", &mut hold, 120.0, 1000.0, 10.0, &|v| format!("{v:.0} ms")) {
         b.hold_ms = hold as u32;
     }
     let mut side = if d.state.edge == Edge::Left { 0 } else { 1 };
