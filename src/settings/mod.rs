@@ -162,6 +162,8 @@ struct Win {
     dib: Option<Dib>,
     scroll: [f32; 4],
     content_h: f32,
+    /// `content` holds the current page as last drawn (false after a resize cleared it).
+    content_ok: bool,
     last: Instant,
     d: Data,
     cfg_mtime: Option<std::time::SystemTime>,
@@ -197,6 +199,7 @@ impl Win {
             self.pm = Pixmap::new(w, h).expect("pixmap");
             let cw = (w as f32 - t::SIDEBAR_W * self.k()).max(1.0) as u32;
             self.content = Pixmap::new(cw, h).expect("pixmap");
+            self.content_ok = false;
         }
     }
 
@@ -253,32 +256,37 @@ impl Win {
             self.scroll[pi] -= self.input.wheel * 56.0 * k;
         }
         self.scroll[pi] = self.scroll[pi].clamp(0.0, (self.content_h - h).max(0.0));
-        self.content.fill(tiny_skia::Color::TRANSPARENT);
-        let col_w = (view.w - 2.0 * t::PAD * k).min(t::MAX_CONTENT_W * k);
-        {
-            let mut ui = Ui {
-                pm: &mut self.content,
-                mem: &mut self.mem,
-                inp: base_input,
-                ox: side_w,
-                oy: 0.0,
-                scroll: self.scroll[pi],
-                view,
-                x: t::PAD * k,
-                y: t::PAD * k,
-                w: col_w,
-            };
-            if let Some(err) = self.d.broken.clone() {
-                pages::broken(&mut ui, &mut self.d, &err);
-            } else {
-                match self.d.page {
-                    Page::General => pages::general(&mut ui, &mut self.d),
-                    Page::Menu => menu::page(&mut ui, &mut self.d),
-                    Page::Downloads => pages::downloads(&mut ui, &mut self.d),
-                    Page::About => pages::about(&mut ui, &mut self.d),
+        // Under the add dialog the page can't change: keep its last picture.
+        let redraw_page = !modal || !self.content_ok || self.d.page != page_before;
+        if redraw_page {
+            self.content.fill(tiny_skia::Color::TRANSPARENT);
+            let col_w = (view.w - 2.0 * t::PAD * k).min(t::MAX_CONTENT_W * k);
+            {
+                let mut ui = Ui {
+                    pm: &mut self.content,
+                    mem: &mut self.mem,
+                    inp: base_input,
+                    ox: side_w,
+                    oy: 0.0,
+                    scroll: self.scroll[pi],
+                    view,
+                    x: t::PAD * k,
+                    y: t::PAD * k,
+                    w: col_w,
+                };
+                if let Some(err) = self.d.broken.clone() {
+                    pages::broken(&mut ui, &mut self.d, &err);
+                } else {
+                    match self.d.page {
+                        Page::General => pages::general(&mut ui, &mut self.d),
+                        Page::Menu => menu::page(&mut ui, &mut self.d),
+                        Page::Downloads => pages::downloads(&mut ui, &mut self.d),
+                        Page::About => pages::about(&mut ui, &mut self.d),
+                    }
                 }
+                self.content_h = ui.y + t::PAD * k;
             }
-            self.content_h = ui.y + t::PAD * k;
+            self.content_ok = true;
         }
         self.pm.draw_pixmap(side_w as i32, 0, self.content.as_ref(), &PixmapPaint::default(), Transform::identity(), None);
 
@@ -335,6 +343,10 @@ impl Win {
         }
         if self.d.page != page_before {
             self.mem.animating = true;
+        }
+        let ms = now.elapsed().as_secs_f32() * 1000.0;
+        if ms > 16.0 {
+            crate::util::log(&format!("settings: slow frame, {ms:.1} ms"));
         }
         unsafe {
             if self.mem.animating {
@@ -769,6 +781,7 @@ pub fn run(page: Option<&str>) {
             dib: None,
             scroll: [0.0; 4],
             content_h: 0.0,
+            content_ok: false,
             last: Instant::now(),
             d,
             cfg_mtime: config::modified_time(),

@@ -7,13 +7,27 @@ use tiny_skia::{Color, FillRule, Paint, PathBuilder, Pixmap, Transform};
 
 pub type IconCache = HashMap<String, Option<Pixmap>>;
 
+fn icon_key(path: &str, thumbnail: bool, px: i32) -> String {
+    format!("{thumbnail}|{px}|{path}")
+}
+
+/// True when `cached_icon` would answer at once, without asking Windows.
+pub fn has_icon(cache: &IconCache, path: &str, thumbnail: bool, px: i32) -> bool {
+    cache.contains_key(&icon_key(path, thumbnail, px))
+}
+
 /// Icon of a file, folder or app at `px`, remembered in `cache`.
 pub fn cached_icon(cache: &mut IconCache, path: &str, thumbnail: bool, px: i32) -> Option<Pixmap> {
-    let key = format!("{thumbnail}|{px}|{path}");
+    let key = icon_key(path, thumbnail, px);
     if let Some(v) = cache.get(&key) {
         return v.clone();
     }
+    let t = std::time::Instant::now();
     let pm = icons::shell_image(path, px, thumbnail);
+    let ms = t.elapsed().as_secs_f32() * 1000.0;
+    if ms > 20.0 {
+        crate::util::log(&format!("slow icon, {ms:.0} ms: {path}"));
+    }
     cache.insert(key, pm.clone());
     pm
 }

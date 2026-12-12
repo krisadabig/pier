@@ -88,6 +88,8 @@ pub struct Mem {
     fonts: HashMap<F, HFONT>,
     pub edit_font: HFONT,
     texts: HashMap<(String, F, i32, i32, u32, u8), Option<Pixmap>>,
+    /// Pixel bytes held by `texts`; the cache starts over past a budget.
+    text_bytes: usize,
     wraps: HashMap<(String, F, i32), Vec<String>>,
     widths: HashMap<(String, F), f32>,
     /// The control the mouse is holding down.
@@ -114,6 +116,7 @@ impl Mem {
             fonts: HashMap::new(),
             edit_font: HFONT::default(),
             texts: HashMap::new(),
+            text_bytes: 0,
             wraps: HashMap::new(),
             widths: HashMap::new(),
             active: None,
@@ -153,6 +156,7 @@ impl Mem {
         .collect();
         self.edit_font = layered::font(d, 10.5, false);
         self.texts.clear();
+        self.text_bytes = 0;
         self.wraps.clear();
         self.widths.clear();
         for e in self.edits.values() {
@@ -176,22 +180,28 @@ impl Mem {
         w
     }
 
-    fn text_pm(&mut self, s: &str, f: F, w: i32, h: i32, c: Rgba, align: u8) -> Option<Pixmap> {
-        let key = (s.to_string(), f, w, h, u32::from_le_bytes([c.0, c.1, c.2, (c.3 * 255.0) as u8]), align);
-        if let Some(p) = self.texts.get(&key) {
-            return p.clone();
+    /// `s` as pixels, only as wide as the text (or `w`, cut off with "...", when it doesn't fit).
+    fn text_pm(&mut self, s: &str, f: F, w: i32, h: i32, c: Rgba, align: u8) -> Option<&Pixmap> {
+        let tw = (self.text_w(s, f).ceil() as i32 + 2).min(w);
+        let fits = tw < w;
+        // Text that fits is cached once whatever box it sits in; `Ui::text` places it.
+        let key = (s.to_string(), f, if fits { -1 } else { w }, h, u32::from_le_bytes([c.0, c.1, c.2, (c.3 * 255.0) as u8]), if fits { 0 } else { align });
+        if !self.texts.contains_key(&key) {
+            if self.text_bytes > 6 << 20 {
+                self.texts.clear();
+                self.text_bytes = 0;
+            }
+            let a = match align {
+                _ if fits => Align::Left,
+                1 => Align::Center,
+                2 => Align::Right,
+                _ => Align::Left,
+            };
+            let p = layered::text(s, self.font(f), if fits { tw } else { w }.max(1), h.max(1), c, a);
+            self.text_bytes += p.as_ref().map_or(0, |p| p.data().len());
+            self.texts.insert(key.clone(), p);
         }
-        if self.texts.len() > 3000 {
-            self.texts.clear();
-        }
-        let a = match align {
-            1 => Align::Center,
-            2 => Align::Right,
-            _ => Align::Left,
-        };
-        let p = layered::text(s, self.font(f), w.max(1), h.max(1), c, a);
-        self.texts.insert(key, p.clone());
-        p
+        self.texts.get(&key).and_then(Option::as_ref)
     }
 
     /// Splits `s` into lines no wider than `width`.
@@ -395,7 +405,13 @@ impl<'a> Ui<'a> {
             return;
         }
         if let Some(p) = self.mem.text_pm(s, f, r.w.ceil() as i32, r.h.ceil() as i32, c, align) {
-            self.pm.draw_pixmap(r.x.round() as i32, y.round() as i32, p.as_ref(), &PixmapPaint::default(), Transform::identity(), None);
+            let pw = p.width() as f32;
+            let x = match align {
+                1 => r.x + (r.w - pw) / 2.0,
+                2 => r.x + r.w - pw,
+                _ => r.x,
+            };
+            self.pm.draw_pixmap(x.round() as i32, y.round() as i32, p.as_ref(), &PixmapPaint::default(), Transform::identity(), None);
         }
     }
 
@@ -422,6 +438,12 @@ impl<'a> Ui<'a> {
         let y = self.sy(r.y);
         let s = (r.w / img.width().max(1) as f32).min(r.h / img.height().max(1) as f32);
         let (w, h) = (img.width() as f32 * s, img.height() as f32 * s);
+        if (s - 1.0).abs() < 0.001 {
+            // Same size: a plain copy, much faster than filtering.
+            let (x, y) = ((r.x + (r.w - w) / 2.0).round() as i32, (y + (r.h - h) / 2.0).round() as i32);
+            self.pm.draw_pixmap(x, y, img.as_ref(), &PixmapPaint::default(), Transform::identity(), None);
+            return;
+        }
         let t = Transform::from_row(s, 0.0, 0.0, s, r.x + (r.w - w) / 2.0, y + (r.h - h) / 2.0);
         let paint = PixmapPaint { quality: FilterQuality::Bicubic, ..Default::default() };
         self.pm.draw_pixmap(0, 0, img.as_ref(), &paint, t, None);

@@ -15,6 +15,8 @@ pub struct MenuState {
     pub selected: Option<usize>,
     drag: Option<Drag>,
     pub picker: Option<Picker>,
+    /// The drawn pie preview and what it was drawn from; redrawn only when that changes.
+    preview: Option<(String, Pixmap)>,
 }
 
 struct Drag {
@@ -227,20 +229,30 @@ fn preview(ui: &mut Ui, d: &mut Data, items: &[MenuItem]) {
     if fit.is_empty() {
         return;
     }
-    let hub = d.cfg.button.size as f32 * k / 2.0;
-    let g = pie::layout(fit.len(), Edge::Right, k, hub, 1e4, 1e4);
-    let dl = d.downloads_dir.clone();
-    let icons: Vec<Option<Pixmap>> = fit.iter().map(|it| art::item_look(it, &d.cfg, &dl, false, g.icon, &mut d.icons).1).collect();
-    let views: Vec<pie::SliceView> = icons.iter().map(|i| pie::SliceView { icon: i.as_ref(), running: false }).collect();
-    let side = g.side();
-    let Some(mut pm) = Pixmap::new(side as u32, side as u32) else { return };
     let sel = d.menu.selected.map(|s| s.min(pie::FAN_MAX - 1));
-    pie::draw_pie(&mut pm, &g, &views, sel, Edge::Right, d.menu.path.len());
+    let key = format!("{fit:?}|{sel:?}|{}|{k}|{}|{:?}|{}|{}", d.menu.path.len(), d.cfg.button.size, d.cfg.downloads.icon, d.downloads_dir, r.h);
+    if d.menu.preview.as_ref().is_none_or(|(old, _)| *old != key) {
+        let hub = d.cfg.button.size as f32 * k / 2.0;
+        let g = pie::layout(fit.len(), Edge::Right, k, hub, 1e4, 1e4);
+        let dl = d.downloads_dir.clone();
+        let icons: Vec<Option<Pixmap>> = fit.iter().map(|it| art::item_look(it, &d.cfg, &dl, false, g.icon, &mut d.icons).1).collect();
+        let views: Vec<pie::SliceView> = icons.iter().map(|i| pie::SliceView { icon: i.as_ref(), running: false }).collect();
+        let side = g.side();
+        let Some(mut pm) = Pixmap::new(side as u32, side as u32) else { return };
+        pie::draw_pie(&mut pm, &g, &views, sel, Edge::Right, d.menu.path.len());
+        // Scaled once here, so each frame only copies it.
+        let s = ((r.h - 16.0 * k) / side as f32).min(1.0);
+        let size = (side as f32 * s).round().max(1.0) as u32;
+        let Some(mut small) = Pixmap::new(size, size) else { return };
+        let paint = tiny_skia::PixmapPaint { quality: tiny_skia::FilterQuality::Bicubic, ..Default::default() };
+        small.draw_pixmap(0, 0, pm.as_ref(), &paint, tiny_skia::Transform::from_scale(s, s), None);
+        d.menu.preview = Some((key, small));
+    }
+    let Some((_, pm)) = &d.menu.preview else { return };
     // The fan opens to the left of the button: show its left half, hub near the right of the card.
-    let s = ((r.h - 16.0 * k) / side as f32).min(1.0);
-    let size = side as f32 * s;
+    let size = pm.width() as f32;
     let hub_x = r.x + r.w * 0.62;
-    ui.image(&pm, R::new(hub_x - size / 2.0, r.cy() - size / 2.0, size, size));
+    ui.image(pm, R::new((hub_x - size / 2.0).round(), (r.cy() - size / 2.0).round(), size, size));
 }
 
 fn list(ui: &mut Ui, d: &mut Data, items: &[MenuItem], top: bool) {
@@ -459,6 +471,7 @@ fn details(ui: &mut Ui, d: &mut Data, i: usize, item: &MenuItem, r: R) {
 // ----- the Add dialog -------------------------------------------------------------------------
 
 pub fn picker(ui: &mut Ui, d: &mut Data) {
+    let started = std::time::Instant::now();
     let k = ui.k();
     let (w, h) = (ui.view.w, ui.view.h);
     ui.fill(R::new(0.0, 0.0, w, h), 0.0, (0, 0, 0, 0.5));
@@ -531,8 +544,14 @@ pub fn picker(ui: &mut Ui, d: &mut Data) {
                 if resp.hovered {
                     l.fill(r, 6.0 * k, (255, 255, 255, 0.08));
                 }
-                if let Some(ic) = crate::art::cached_icon(&mut d.icons, &a.path, false, (24.0 * k) as i32) {
-                    l.image(&ic, R::new(r.x + 8.0 * k, r.cy() - 12.0 * k, 24.0 * k, 24.0 * k));
+                // Asking Windows for an icon can take 10-70 ms: load a few per frame, the rest next frame.
+                let px = (24.0 * k) as i32;
+                if art::has_icon(&d.icons, &a.path, false, px) || started.elapsed().as_millis() < 6 {
+                    if let Some(ic) = art::cached_icon(&mut d.icons, &a.path, false, px) {
+                        l.image(&ic, R::new(r.x + 8.0 * k, r.cy() - 12.0 * k, 24.0 * k, 24.0 * k));
+                    }
+                } else {
+                    l.mem.animating = true;
                 }
                 l.text(R::new(r.x + 44.0 * k, r.y, r.w - 52.0 * k, r.h), &a.name, F::Body, t::TEXT, 0);
                 if resp.clicked {
