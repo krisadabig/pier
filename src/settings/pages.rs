@@ -286,6 +286,50 @@ pub fn about(ui: &mut Ui, d: &mut Data) {
     if ui.action_row(id("repo"), None, "Source code", &repo, &[("Open", Style::Ghost)]).is_some() {
         util::shell_open(&repo, None);
     }
+
+    ui.section("Remove");
+    if ui.action_row(id("remove"), None, "Remove Pier from this PC", "Closes Pier, turns off Start with Windows and deletes its settings. Then you delete the Pier folder.", &[("Remove…", Style::Danger)]).is_some() {
+        remove_from_pc();
+    }
+}
+
+/// Undoes everything Pier wrote outside its folder, then shows the folder for the user to delete.
+/// No self-delete: that trick looks like malware to antivirus.
+fn remove_from_pc() {
+    use windows::Win32::Foundation::{LPARAM, WPARAM};
+    use windows::Win32::UI::WindowsAndMessaging::*;
+    let owner = system::find_window(system::SETTINGS_CLASS).unwrap_or_default();
+    let ask = |text: &str, style: MESSAGEBOX_STYLE| {
+        let (t, c) = (util::wide(text), util::wide("Pier"));
+        unsafe { MessageBoxW(owner, windows::core::PCWSTR(t.as_ptr()), windows::core::PCWSTR(c.as_ptr()), style) }
+    };
+    let q = "Remove Pier from this PC?\n\nPier closes, Start with Windows is turned off, and Pier's settings are deleted. Then Pier's folder opens so you can delete it.";
+    if ask(q, MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) != IDYES {
+        return;
+    }
+    if let Some(h) = system::pier_window() {
+        unsafe {
+            let _ = PostMessageW(h, WM_CLOSE, WPARAM(0), LPARAM(0));
+        }
+        for _ in 0..50 {
+            if system::pier_window().is_none() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+    }
+    system::set_autostart(false);
+    let _ = std::fs::remove_dir_all(config::config_dir());
+    let _ = std::fs::remove_dir_all(config::appdata_dir());
+    let _ = std::fs::remove_file(std::env::temp_dir().join("pier.log"));
+    if let Ok(exe) = std::env::current_exe()
+        && let Some(folder) = exe.parent()
+    {
+        util::show_in_folder(&folder.to_string_lossy());
+    }
+    ask("Pier is removed from this PC.\n\nTo finish, delete the Pier folder.", MB_OK | MB_ICONINFORMATION);
+    // Exit now: closing normally would save the settings again.
+    std::process::exit(0);
 }
 
 fn open_text(path: &str) {
