@@ -1,5 +1,5 @@
 use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(default)]
@@ -128,9 +128,54 @@ impl Config {
     }
 }
 
+/// Where settings live: `data\` beside pier.exe (Pier is portable), or `%APPDATA%\Pier` when
+/// that folder can't be written to (Program Files, a read-only drive). Decided once per run.
 pub fn config_dir() -> PathBuf {
-    let base = std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
-    base.join("Pier")
+    static DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+    DIR.get_or_init(|| {
+        let beside = std::env::current_exe().ok().and_then(|e| e.parent().map(|p| p.join("data")));
+        let dir = choose_dir(beside.as_deref(), appdata_dir(), writable);
+        copy_old_settings(&dir);
+        dir
+    })
+    .clone()
+}
+
+/// Where Pier 0.1 kept its settings; now only the fallback.
+pub fn appdata_dir() -> PathBuf {
+    std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(".")).join("Pier")
+}
+
+fn choose_dir(beside: Option<&Path>, appdata: PathBuf, writable: impl Fn(&Path) -> bool) -> PathBuf {
+    match beside {
+        Some(b) if writable(b) => b.to_path_buf(),
+        _ => appdata,
+    }
+}
+
+/// Creates `dir` and checks a file can be written there.
+fn writable(dir: &Path) -> bool {
+    let probe = dir.join(".write-test");
+    let ok = std::fs::create_dir_all(dir).is_ok() && std::fs::write(&probe, b"").is_ok();
+    let _ = std::fs::remove_file(probe);
+    ok
+}
+
+/// First run of the portable version: bring the settings over from %APPDATA%\Pier. The old
+/// copy stays (several Pier folders may each take it); "Remove Pier from this PC" deletes it.
+fn copy_old_settings(dir: &Path) {
+    copy_from(&appdata_dir(), dir);
+}
+
+/// No logging here: the log lives in the folder being decided.
+fn copy_from(old: &Path, dir: &Path) {
+    if dir == old || dir.join("config.json").exists() || !old.join("config.json").exists() {
+        return;
+    }
+    let Ok(rd) = std::fs::read_dir(old) else { return };
+    for e in rd.flatten().filter(|e| e.path().is_file()) {
+        let _ = std::fs::copy(e.path(), dir.join(e.file_name()));
+    }
 }
 
 pub fn config_path() -> PathBuf {
@@ -287,6 +332,31 @@ pub fn save_state(s: &State) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn settings_live_beside_the_exe_unless_read_only() {
+        let beside = Path::new(r"C:\Tools\Pier\data");
+        let appdata = PathBuf::from(r"C:\Users\u\AppData\Roaming\Pier");
+        assert_eq!(choose_dir(Some(beside), appdata.clone(), |_| true), beside);
+        assert_eq!(choose_dir(Some(beside), appdata.clone(), |_| false), appdata);
+        assert_eq!(choose_dir(None, appdata.clone(), |_| true), appdata);
+    }
+
+    #[test]
+    fn copies_old_settings_once() {
+        let root = std::env::temp_dir().join(format!("pier-test-{}", std::process::id()));
+        let (old, new) = (root.join("old"), root.join("new"));
+        std::fs::create_dir_all(&old).unwrap();
+        std::fs::create_dir_all(&new).unwrap();
+        std::fs::write(old.join("config.json"), "{}").unwrap();
+        std::fs::write(old.join("state.json"), "{}").unwrap();
+        copy_from(&old, &new);
+        assert!(new.join("config.json").exists() && new.join("state.json").exists());
+        std::fs::write(new.join("config.json"), "mine").unwrap();
+        copy_from(&old, &new);
+        assert_eq!(std::fs::read_to_string(new.join("config.json")).unwrap(), "mine");
+        let _ = std::fs::remove_dir_all(root);
+    }
 
     #[test]
     fn reads_menu_items() {

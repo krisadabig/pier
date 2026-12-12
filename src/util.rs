@@ -128,13 +128,13 @@ pub fn file_stem(path: &str) -> String {
 /// Not exported by this version of the windows crate.
 pub const WM_MOUSELEAVE: u32 = 0x02A3;
 
-/// Appends a line to %TEMP%\pier.log when PIER_LOG is set (debugging aid).
+/// Appends a line to pier.log in the settings folder when PIER_LOG is set (debugging aid).
 pub fn log(msg: &str) {
     if std::env::var_os("PIER_LOG").is_none() {
         return;
     }
     use std::io::Write;
-    let path = std::env::temp_dir().join("pier.log");
+    let path = crate::config::config_dir().join("pier.log");
     if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
         let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() % 100_000).unwrap_or(0);
         let _ = writeln!(f, "{t:>6} {msg}");
