@@ -372,7 +372,9 @@ fn list(ui: &mut Ui, d: &mut Data, items: &[MenuItem], top: bool) {
         let y = if to < rows.len() { rows[to].y - gap / 2.0 } else { rows.last().map_or(y0, |r| r.bottom() + gap / 2.0) };
         ui.fill(R::new(ui.x, y - 1.5 * k, ui.w, 3.0 * k), 1.5 * k, t::ACCENT);
     }
-    ui.y = rows.last().map_or(y0, |r| r.bottom()) + gap + 8.0 * k;
+    // The last item's details hang below its row: count them too.
+    let details_end = d.menu.selected.filter(|s| *s + 1 == rows.len()).map_or(0.0, |s| rows[s].bottom() + gap + detail_h);
+    ui.y = rows.last().map_or(y0, |r| r.bottom()).max(details_end) + gap + 8.0 * k;
 }
 
 fn drop_target(rows: &[R], items: &[MenuItem], my: f32, from: usize) -> Drop {
