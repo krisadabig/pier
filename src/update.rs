@@ -139,16 +139,39 @@ pub fn install(r: &Release, status: &dyn Fn(&str)) -> Result<(), String> {
     swap(&exe, &new)
 }
 
+/// The process that owns window `h`.
+fn window_pid(h: windows::Win32::Foundation::HWND) -> u32 {
+    let mut pid = 0;
+    unsafe { windows::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId(h, Some(&mut pid)) };
+    pid
+}
+
+/// Asks the running Pier to quit and waits until its process has ended, not just its window:
+/// until then it still holds the one-Pier-at-a-time lock and the new version couldn't start.
+fn close_running_pier() -> Result<(), String> {
+    use windows::Win32::Foundation::{CloseHandle, LPARAM, WAIT_OBJECT_0, WPARAM};
+    use windows::Win32::System::Threading::{OpenProcess, PROCESS_SYNCHRONIZE, WaitForSingleObject};
+    use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_CLOSE};
+    let Some(h) = crate::system::pier_window() else { return Ok(()) };
+    unsafe {
+        let process = OpenProcess(PROCESS_SYNCHRONIZE, false, window_pid(h)).ok();
+        let _ = PostMessageW(h, WM_CLOSE, WPARAM(0), LPARAM(0));
+        let Some(p) = process else {
+            // Can't watch the process: fall back to watching its window.
+            return if wait_for(|| crate::system::pier_window().is_none(), 5) { Ok(()) } else { Err("Pier didn't close, so the update wasn't installed".into()) };
+        };
+        let ended = WaitForSingleObject(p, 5000) == WAIT_OBJECT_0;
+        let _ = CloseHandle(p);
+        if ended { Ok(()) } else { Err("Pier didn't close, so the update wasn't installed".into()) }
+    }
+}
+
 fn swap(exe: &Path, new: &Path) -> Result<(), String> {
     use crate::system::pier_window;
-    use windows::Win32::Foundation::{LPARAM, WPARAM};
-    use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_CLOSE};
 
-    if let Some(h) = pier_window() {
-        unsafe {
-            let _ = PostMessageW(h, WM_CLOSE, WPARAM(0), LPARAM(0));
-        }
-        wait_for(|| pier_window().is_none(), 5);
+    if let Err(e) = close_running_pier() {
+        let _ = std::fs::remove_file(new);
+        return Err(e);
     }
     let old = old_path(exe);
     let _ = std::fs::remove_file(&old);
@@ -159,9 +182,14 @@ fn swap(exe: &Path, new: &Path) -> Result<(), String> {
         restart(exe);
         return Err(format!("couldn't put the new version in place: {e}"));
     }
-    restart_with(exe, &["--updated"]);
-    if wait_for(|| pier_window().is_some(), 8) {
-        return Ok(());
+    // Started only if the new version's own window shows up (not some other Pier's).
+    if let Ok(mut child) = Command::new(exe).arg("--updated").spawn() {
+        if wait_for(|| pier_window().is_some_and(|h| window_pid(h) == child.id()), 8) {
+            return Ok(());
+        }
+        // Stuck without a window: it would keep the lock and stop the old version starting again.
+        let _ = child.kill();
+        let _ = child.wait();
     }
     // The new version didn't come up: put the old one back.
     let _ = std::fs::rename(exe, exe.with_file_name("pier.failed.exe"));
@@ -175,11 +203,7 @@ fn old_path(exe: &Path) -> PathBuf {
 }
 
 fn restart(exe: &Path) {
-    restart_with(exe, &[]);
-}
-
-fn restart_with(exe: &Path, args: &[&str]) {
-    let _ = Command::new(exe).args(args).spawn();
+    let _ = Command::new(exe).spawn();
 }
 
 /// After an update: removes the previous version left beside the exe. Returns true when done.
