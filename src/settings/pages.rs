@@ -5,7 +5,7 @@ use super::ui::{F, R, Style, Ui, id};
 use super::{Ask, Data, WM_APP_WORK};
 use crate::config::{self, Edge};
 use crate::update::{self, Release};
-use crate::{icons, system, util};
+use crate::{system, util};
 use std::sync::Mutex;
 use tiny_skia::{Pixmap, PixmapPaint, Transform};
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
@@ -113,46 +113,7 @@ pub fn downloads(ui: &mut Ui, d: &mut Data) {
         _ => {}
     }
 
-    ui.section("Opening folders");
-    let fm = d.cfg.file_manager.clone().filter(|p| !p.trim().is_empty());
-    let arke = system::find_arke();
-    let mut opts = vec!["File Explorer"];
-    if arke.is_some() {
-        opts.push("Arke");
-    }
-    opts.push("Other…");
-    let picked = match (&fm, &arke) {
-        (None, _) => 0,
-        (Some(f), Some(a)) if f.trim().eq_ignore_ascii_case(a) => 1,
-        _ => opts.len() - 1,
-    };
-    let mut v = picked;
-    if ui.choice_row(id("fm"), "File manager", "Opens folders from the fan and \"Show in folder\".", &opts, &mut v) {
-        match opts[v] {
-            "File Explorer" => d.cfg.file_manager = None,
-            "Arke" => d.cfg.file_manager = arke.clone(),
-            _ => d.ask = Some(Ask::FileManager),
-        }
-    }
-    if let Some(f) = &fm {
-        if system::usable_file_manager(Some(f)).is_none() {
-            let title = format!("{} isn't on this PC", icons::display_name(f));
-            if ui.banner(id("fm-missing"), t::WARN_BG, &title, "Folders open in File Explorer until you pick another file manager.", &[("Use File Explorer", Style::Secondary)]).is_some() {
-                d.cfg.file_manager = None;
-            }
-        } else if picked == opts.len() - 1 {
-            let icon = d.icon(f, false, px);
-            if ui.action_row(id("fm-other"), icon.as_ref(), &icons::display_name(f), f, &[("Change…", Style::Secondary)]).is_some() {
-                d.ask = Some(Ask::FileManager);
-            }
-        }
-    }
-    if arke.is_none() {
-        // Arke isn't here: say it exists, for people who want a faster file manager.
-        if ui.action_row(id("get-arke"), None, "Want a faster file manager?", "Arke is a fast file manager for Windows. Install it, then pick it here.", &[("See Arke", Style::Ghost)]).is_some() {
-            util::shell_open(system::ARKE_URL, None);
-        }
-    }
+    ui.note("Folders open in the app Windows uses for folders: File Explorer, or the one you made the default.");
 }
 
 // ----- About and updates ----------------------------------------------------------------------
@@ -307,7 +268,7 @@ pub fn about(ui: &mut Ui, d: &mut Data) {
     let path = config::config_path().to_string_lossy().into_owned();
     match ui.action_row(id("file"), None, "Settings file", &path, &[("Open", Style::Secondary), ("Show in folder", Style::Ghost)]) {
         Some(0) => open_text(&path),
-        Some(1) => util::show_in_folder(&path, system::usable_file_manager(d.cfg.file_manager.as_deref()).as_deref()),
+        Some(1) => util::show_in_folder(&path),
         _ => {}
     }
     let label = if d.about.confirm_reset { ("Click again to restore", Style::Danger) } else { ("Restore…", Style::Secondary) };

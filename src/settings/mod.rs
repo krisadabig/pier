@@ -69,7 +69,6 @@ pub enum Ask {
     ItemIcon(usize),
     DownloadsFolder,
     DownloadsIcon,
-    FileManager,
 }
 
 pub struct Toast {
@@ -420,7 +419,6 @@ fn run_ask(hwnd: HWND, ask: Ask) {
         Ask::ItemPath(_) => dialogs::pick_file(hwnd, "Choose what this item opens", APPS),
         Ask::ItemIcon(_) | Ask::DownloadsIcon => dialogs::pick_file(hwnd, "Choose an icon", IMAGES),
         Ask::DownloadsFolder => dialogs::pick_folder(hwnd, "Choose the folder the fan shows"),
-        Ask::FileManager => dialogs::pick_file(hwnd, "Choose your file manager", &[("Apps", "*.exe;*.lnk"), ("All files", "*.*")]),
     };
     let Some(path) = got else { return };
     with(|w| {
@@ -430,7 +428,6 @@ fn run_ask(hwnd: HWND, ask: Ask) {
             Ask::ItemIcon(i) => menu::set_icon(d, i, Some(path)),
             Ask::DownloadsFolder => d.cfg.downloads.path = Some(path),
             Ask::DownloadsIcon => d.cfg.downloads.icon = Some(path),
-            Ask::FileManager => d.cfg.file_manager = Some(path),
         });
         w.frame();
     });

@@ -103,54 +103,19 @@ pub fn file_op(owner: HWND, op: FileOp, files: &[String]) -> bool {
     unsafe { SHFileOperationW(&mut s) == 0 }
 }
 
-/// Opens a folder in the configured file manager, or Windows' default.
-pub fn open_folder(dir: &str, file_manager: Option<&str>) {
-    match file_manager.filter(|f| !f.trim().is_empty()) {
-        Some(fm) => {
-            shell_open(fm, Some(&quote_arg(dir)));
-        }
-        None => {
-            // "File Explorer" means Explorer itself, even when another app (Arke) is Windows'
-            // default for folders.
-            shell_open("explorer.exe", Some(&quote_arg(dir)));
-        }
-    }
+/// Opens a folder in the app Windows uses for folders (File Explorer, or Arke if it's the default).
+pub fn open_folder(dir: &str) {
+    shell_open(dir, None);
 }
 
-/// Shows a file selected in its folder (in the configured file manager, just its folder).
-pub fn show_in_folder(path: &str, file_manager: Option<&str>) {
-    if let Some(fm) = file_manager.filter(|f| !f.trim().is_empty()) {
-        if crate::system::opens_folders(fm) {
-            select_via_shell(path);
-        } else if let Some(dir) = std::path::Path::new(path).parent() {
-            // No standard way to ask other file managers to select a file: just its folder.
-            open_folder(&dir.to_string_lossy(), file_manager);
-        }
-        return;
+/// Shows a file in its folder. File Explorer selects it; another default app (Arke) gets the
+/// folder, since there's no standard way to ask it to select a file.
+pub fn show_in_folder(path: &str) {
+    if crate::system::folder_app().is_none() {
+        shell_open("explorer.exe", Some(&format!("/select,{}", quote_arg(path))));
+    } else if let Some(dir) = std::path::Path::new(path).parent() {
+        open_folder(&dir.to_string_lossy());
     }
-    // Not SHOpenFolderAndSelectItems: when another app is the folder handler (Arke registers
-    // itself), it blocks the calling thread ~20 s waiting for an Explorer window.
-    shell_open("explorer.exe", Some(&format!("/select,{}", quote_arg(path))));
-}
-
-/// Windows' "open the folder and select this file", which it passes to the program registered
-/// for folders (Arke selects the file). On its own short-lived thread: the call can wait up to
-/// ~20 s for a window, and must never hold up Pier.
-fn select_via_shell(path: &str) {
-    let path = path.to_string();
-    std::thread::spawn(move || unsafe {
-        use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize};
-        use windows::Win32::UI::Shell::{ILCreateFromPathW, ILFree, SHOpenFolderAndSelectItems};
-        let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
-        let w = wide(&path);
-        let pidl = ILCreateFromPathW(PCWSTR(w.as_ptr()));
-        if !pidl.is_null() {
-            let r = SHOpenFolderAndSelectItems(pidl, None, 0);
-            log(&format!("show in folder via the shell: {r:?}"));
-            ILFree(Some(pidl));
-        }
-        CoUninitialize();
-    });
 }
 
 pub fn file_stem(path: &str) -> String {

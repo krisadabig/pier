@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **Folders follow Windows.** Pier opens folders with the app Windows uses for folders: File Explorer, or the
+  one you made the default (such as Arke). The File manager setting is gone; the Downloads fan's last row
+  names that app and shows its icon.
+- **Faster Settings.** The Add dialog opens and scrolls smoothly, and Settings uses less memory.
+- **Fixed:** the last menu item's details covered the note under the list.
+
 ## 0.1.0
 
 First release.

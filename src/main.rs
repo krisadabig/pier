@@ -493,7 +493,6 @@ impl App {
             Action::Downloads => Do::Downloads(stack::OpenRequest {
                 dir: self.downloads_dir.clone(),
                 max: self.cfg.downloads.items,
-                file_manager: system::usable_file_manager(self.cfg.file_manager.as_deref()),
                 anchor,
                 dpi: self.dpi,
             }),

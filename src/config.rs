@@ -9,8 +9,6 @@ pub struct Config {
     pub hide_on_fullscreen: bool,
     /// Show a small dot under apps that are open.
     pub running_dots: bool,
-    /// Program used to open folders (for example the path to arke.exe). Empty = Windows' default.
-    pub file_manager: Option<String>,
     pub downloads: Downloads,
     /// Look for a new version of Pier once a day.
     pub check_updates: bool,
@@ -115,7 +113,6 @@ impl Default for Config {
             button: Button::default(),
             hide_on_fullscreen: true,
             running_dots: true,
-            file_manager: None,
             downloads: Downloads::default(),
             check_updates: true,
             menu: None,
@@ -319,7 +316,7 @@ mod tests {
         assert_eq!(c.pinned.as_ref().unwrap()[0].path, "C:\\b.lnk");
         let m = default_menu(c.pinned.clone().unwrap());
         assert_eq!(m.len(), 4);
-        assert_eq!(c.file_manager.as_deref(), Some("C:\\arke.exe"));
+        // Settings Pier no longer has (like the old file_manager) are ignored, not errors.
     }
 
     #[test]

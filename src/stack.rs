@@ -22,7 +22,6 @@ use windows::core::PCWSTR;
 pub struct OpenRequest {
     pub dir: String,
     pub max: usize,
-    pub file_manager: Option<String>,
     /// Screen rectangle of the button; the fan opens beside it, toward the middle of the screen.
     pub anchor: RECT,
     pub dpi: u32,
@@ -212,7 +211,6 @@ struct Fan {
     to_left: bool,
     dir: String,
     max: usize,
-    file_manager: Option<String>,
     fonts: Option<Fonts>,
     k: f32,
     open: bool,
@@ -291,8 +289,9 @@ const LINK_RGB: (u8, u8, u8) = (120, 175, 255);
 const LINK_HOVER_RGB: (u8, u8, u8) = (170, 205, 255);
 
 impl Fan {
-    fn footer_text(&self) -> String {
-        match self.file_manager.as_deref().filter(|f| !f.trim().is_empty()) {
+    /// "Open in File Explorer", or in the app Windows uses for folders instead (Arke).
+    fn footer_text(folder_app: Option<&str>) -> String {
+        match folder_app {
             Some(fm) => {
                 let mut name = file_stem(fm);
                 if let Some(f) = name.get_mut(0..1) {
@@ -395,16 +394,13 @@ impl Fan {
             tiles.push(false);
         }
         // Last row: open the whole folder.
-        let text = self.footer_text();
+        let folder_app = crate::system::folder_app();
+        let text = Self::footer_text(folder_app.as_deref());
         let w = (layered::measure(&text, fonts.name).0 as f32 + pad * 2.0).clamp(min_w, max_w);
         let tw = (w - pad * 2.0) as i32;
         let link = |c: (u8, u8, u8)| layered::text(&text, fonts.name, tw, s.pill_h as i32, (c.0, c.1, c.2, 1.0), align());
-        // The file manager's own icon shows where the click goes (Explorer's when none is set).
-        let fm_icon = self
-            .file_manager
-            .clone()
-            .filter(|f| !f.trim().is_empty())
-            .unwrap_or_else(|| r"C:\Windows\explorer.exe".to_string());
+        // That app's own icon shows where the click goes.
+        let fm_icon = folder_app.unwrap_or_else(|| r"C:\Windows\explorer.exe".to_string());
         let thumb = crate::icons::shell_image(&fm_icon, thumb_px, false);
         self.items.push(Item { kind: Kind::Folder, thumb, name: link(LINK_RGB), name_hover: link(LINK_HOVER_RGB), meta: None, badge: None });
         widths.push(w);
@@ -554,7 +550,6 @@ pub fn create(hinst: HINSTANCE) -> HWND {
                 to_left: true,
                 dir: String::new(),
                 max: 20,
-                file_manager: None,
                 fonts: None,
                 k: 1.0,
                 open: false,
@@ -610,7 +605,6 @@ pub fn open(req: OpenRequest) {
         f.k = req.dpi as f32 / 96.0;
         f.dir = req.dir;
         f.max = req.max;
-        f.file_manager = req.file_manager;
         f.anchor = req.anchor;
         f.load();
         f.open = true;
@@ -637,8 +631,8 @@ fn row_kind(i: usize) -> Option<(Option<String>, bool)> {
     .flatten()
 }
 
-fn settings() -> (String, Option<String>) {
-    with_fan(|f| (f.dir.clone(), f.file_manager.clone())).unwrap_or_default()
+fn fan_dir() -> String {
+    with_fan(|f| f.dir.clone()).unwrap_or_default()
 }
 
 /// Drags a file out of the fan into another app (Explorer, a browser upload box, a chat...).
@@ -670,7 +664,6 @@ fn context_menu(hwnd: HWND, path: String) {
         let _ = GetCursorPos(&mut pt);
         let cmd = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON, pt.x, pt.y, 0, hwnd, None).0;
         let _ = DestroyMenu(menu);
-        let (_, fm) = settings();
         match cmd {
             1 => {
                 hide();
@@ -678,7 +671,7 @@ fn context_menu(hwnd: HWND, path: String) {
             }
             2 => {
                 hide();
-                show_in_folder(&path, fm.as_deref());
+                show_in_folder(&path);
             }
             3 => {
                 file_op(hwnd, FileOp::Recycle, &[path]);
@@ -757,9 +750,9 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
                         shell_open(&path, None);
                     }
                     Some((None, true)) => {
-                        let (dir, fm) = settings();
+                        let dir = fan_dir();
                         hide();
-                        open_folder(&dir, fm.as_deref());
+                        open_folder(&dir);
                     }
                     _ => {}
                 }

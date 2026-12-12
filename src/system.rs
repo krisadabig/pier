@@ -1,23 +1,5 @@
 //! Small Windows helpers shared by Pier and its settings window.
 
-/// Arke's own page, offered on PCs that don't have it.
-pub const ARKE_URL: &str = "https://github.com/Koimsurai/Arke";
-
-/// Arke's exe, if it's installed where its installer puts it (for everyone, or just this user).
-/// shortcut: only the default install folders; a custom one is still reachable with Other….
-pub fn find_arke() -> Option<String> {
-    [("ProgramFiles", r"Arke\arke.exe"), ("ProgramW6432", r"Arke\arke.exe"), ("LOCALAPPDATA", r"Programs\Arke\arke.exe")]
-        .iter()
-        .filter_map(|(var, rel)| std::env::var(var).ok().map(|base| format!(r"{base}\{rel}")))
-        .find(|p| std::path::Path::new(p).is_file())
-}
-
-/// The file manager to open folders with: the configured one while it's still on this PC,
-/// otherwise None, which means File Explorer. Keeps a config copied from another PC working.
-pub fn usable_file_manager(fm: Option<&str>) -> Option<String> {
-    fm.map(str::trim).filter(|f| !f.is_empty() && std::path::Path::new(f).is_file()).map(String::from)
-}
-
 use crate::util::wide;
 use windows::Win32::Foundation::*;
 use windows::Win32::System::Registry::*;
@@ -44,28 +26,31 @@ pub fn downloads_folder() -> String {
     }
 }
 
-/// True when Windows opens folders with `exe` (the program registered itself for Folder\open,
-/// as Arke can). Windows then hands it "show this file in its folder" requests too.
-pub fn opens_folders(exe: &str) -> bool {
+/// The app Windows opens folders with when it isn't File Explorer (an app such as Arke can make
+/// itself the default), or None for File Explorer. Read each time, so a change applies at once.
+pub fn folder_app() -> Option<String> {
     let k = wide(r"Folder\shell\open\command");
     let mut buf = vec![0u16; 1024];
     let mut len = (buf.len() * 2) as u32;
     let ok = unsafe {
         RegGetValueW(HKEY_CLASSES_ROOT, PCWSTR(k.as_ptr()), PCWSTR::null(), RRF_RT_REG_SZ | RRF_RT_REG_EXPAND_SZ, None, Some(buf.as_mut_ptr() as *mut _), Some(&mut len))
     } == ERROR_SUCCESS;
-    ok && command_runs(&crate::util::from_wide(&buf), exe)
+    if !ok {
+        return None;
+    }
+    other_than_explorer(&crate::util::from_wide(&buf))
 }
 
-/// Whether the command line `cmd` (`"C:\…\arke.exe" "%1"`) starts `exe`.
-fn command_runs(cmd: &str, exe: &str) -> bool {
+/// The program a Folder\open command line (`"C:\…\arke.exe" "%1"`) starts, unless it's Explorer.
+fn other_than_explorer(cmd: &str) -> Option<String> {
     let cmd = cmd.trim_start();
-    let first = match cmd.strip_prefix('"') {
+    let exe = match cmd.strip_prefix('"') {
         Some(rest) => rest.split('"').next().unwrap_or(""),
         None => cmd.split_whitespace().next().unwrap_or(""),
     };
-    !exe.trim().is_empty() && first.eq_ignore_ascii_case(exe.trim())
+    let name = std::path::Path::new(exe).file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
+    (!exe.is_empty() && name != "explorer.exe").then(|| exe.to_string())
 }
-
 /// After an in-app update, keeps the version shown in Settings → Apps right. No-op when Pier
 /// wasn't installed by the installer (no Uninstall key).
 pub fn sync_installed_version(version: &str) {
@@ -147,24 +132,15 @@ pub fn tell_pier_to_reload() {
 
 #[cfg(test)]
 mod tests {
-    use super::{command_runs, usable_file_manager};
+    use super::other_than_explorer;
 
     #[test]
-    fn reads_the_program_of_a_folder_command() {
+    fn reads_which_app_opens_folders() {
         let arke = r"C:\Program Files\Arke\arke.exe";
-        assert!(command_runs(r#""C:\Program Files\Arke\arke.exe" "%1""#, arke));
-        assert!(command_runs(r#""c:\program files\arke\ARKE.EXE""#, arke));
-        assert!(command_runs(r"C:\Tools\fm.exe %1", r"C:\Tools\fm.exe"));
-        assert!(!command_runs(r"C:\WINDOWS\Explorer.exe", arke));
-        assert!(!command_runs(r#""C:\Program Files\Arke\arke.exe" "%1""#, ""));
-    }
-
-    #[test]
-    fn missing_file_manager_falls_back_to_explorer() {
-        assert_eq!(usable_file_manager(None), None);
-        assert_eq!(usable_file_manager(Some("  ")), None);
-        assert_eq!(usable_file_manager(Some(r"C:\nowhere\arke.exe")), None);
-        let here = std::env::current_exe().unwrap().to_string_lossy().into_owned();
-        assert_eq!(usable_file_manager(Some(&format!(" {here} "))), Some(here));
+        assert_eq!(other_than_explorer(r#""C:\Program Files\Arke\arke.exe" "%1""#).as_deref(), Some(arke));
+        assert_eq!(other_than_explorer(r"C:\Tools\fm.exe %1").as_deref(), Some(r"C:\Tools\fm.exe"));
+        assert_eq!(other_than_explorer(r"C:\WINDOWS\Explorer.exe"), None);
+        assert_eq!(other_than_explorer(r#""C:\Windows\explorer.exe" /idlist,%I,%L"#), None);
+        assert_eq!(other_than_explorer(""), None);
     }
 }

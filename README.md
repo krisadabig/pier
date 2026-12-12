@@ -23,7 +23,7 @@ Pier leaves the Windows taskbar alone, so maximized and full-screen windows beha
 | Item | What it does |
 |---|---|
 | **Apps** | Opens the app, or switches to it if it's open (a dot shows it's open). Choosing an app that's already in front minimizes it; with several windows, it cycles through them. |
-| **Downloads** | Your newest files stack up beside the button in a right-aligned column: newest at the bottom, just above an **Open in Arke** row that shows your file manager's icon. Each shows a thumbnail with a type badge, then size and age. Click to open, drag a file out into another app, or right-click to show in folder or move to the Recycle Bin. |
+| **Downloads** | Your newest files stack up beside the button in a right-aligned column, newest at the bottom. Each shows a thumbnail with a type badge, then size and age. Click to open, drag a file out into another app, or right-click to show it in its folder or move it to the Recycle Bin. The last row, **Open in File Explorer**, opens the whole folder; if you made another app (such as Arke) Windows' default for folders, it opens that app instead and shows its icon. |
 | **Recycle Bin** | Opens the Recycle Bin. Its icon shows empty or full. |
 | **Start** | Opens the Start menu. |
 | **Submenus** | Open a second pie in place; the middle becomes a back arrow. |
@@ -55,7 +55,7 @@ Right-click the button → **Settings…** (or run `pier.exe` again). Four pages
 - **Menu**: a live preview of the pie, and the items in order. Add apps from the Start menu list, browse
   for a file or folder, or drag files onto the window. Drag to reorder or into a group; rename, change
   arguments and icons.
-- **Downloads**: folder, how many files the fan shows, its icon, and the file manager.
+- **Downloads**: folder, how many files the fan shows, and its icon.
 - **About**: version, update check, the settings file, Restore defaults.
 
 Changes save at once and the button follows. `Ctrl+Z` undoes, `Delete` removes the selected menu item.
@@ -69,7 +69,6 @@ you save. If the file has a mistake, Settings opens and offers to use the last g
   "check_updates": true,
   "hide_on_fullscreen": true,
   "running_dots": true,
-  "file_manager": "C:\\Program Files\\Arke\\arke.exe",
   "downloads": { "path": null, "icon": null, "items": 10 },
   "menu": [
     { "action": "start" },
@@ -93,7 +92,6 @@ you save. If the file has a mistake, Settings opens and offers to use the last g
 | `hide_on_fullscreen` | Hide while a full-screen app is in front. |
 | `running_dots` | Show a dot next to apps that are open. |
 | `check_updates` | Look for a new version on GitHub once a day. |
-| `file_manager` | Program used to open folders (empty = Windows' default). |
 | `downloads` | `path` (empty = your Downloads folder), custom `icon`, and how many `items` the fan shows (up to 12). |
 | `menu` | The pie, in order. Every item has an `action` and may have a `name` and an `icon` (`.ico` or `.png`). |
 
