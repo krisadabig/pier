@@ -97,12 +97,30 @@ pub fn check() -> Result<(Release, bool), String> {
     Ok((r, newer))
 }
 
-fn verify(file: &Path, sig: &Path) -> Result<(), String> {
-    let pk = minisign_verify::PublicKey::decode(PUBLIC_KEY.trim()).map_err(|_| "this Pier has no release key to check updates with")?;
+/// Checks the downloaded `file` against its signature, the built-in key and the `version` the
+/// release claims to be.
+fn verify(file: &Path, sig: &Path, version: &str) -> Result<(), String> {
     let sig_text = std::fs::read_to_string(sig).map_err(|e| e.to_string())?;
-    let sig = minisign_verify::Signature::decode(&sig_text).map_err(|_| "the update's signature is unreadable")?;
     let bytes = std::fs::read(file).map_err(|e| e.to_string())?;
-    pk.verify(&bytes, &sig, false).map_err(|_| "the update's signature doesn't match: not installed".to_string())
+    verify_with(PUBLIC_KEY, &bytes, &sig_text, version)
+}
+
+fn verify_with(public_key: &str, data: &[u8], sig: &str, version: &str) -> Result<(), String> {
+    let pk = minisign_verify::PublicKey::decode(public_key.trim()).map_err(|_| "this Pier has no release key to check updates with")?;
+    let sig = minisign_verify::Signature::decode(sig).map_err(|_| "the update's signature is unreadable")?;
+    pk.verify(data, &sig, false).map_err(|_| "the update's signature doesn't match: not installed")?;
+    // The signed comment is covered by the signature, so it can't be edited to match.
+    if !signed_for(sig.trusted_comment(), version) {
+        return Err(format!("the update is signed as a different version than {version}: not installed"));
+    }
+    Ok(())
+}
+
+/// Whether a signed comment (as written by tools/pier-release: "file:pier.exe version:0.2.0")
+/// names pier.exe and exactly `version`. Stops an older signed pier.exe being published as new.
+fn signed_for(comment: &str, version: &str) -> bool {
+    let field = |key: &str| comment.split_whitespace().find_map(|p| p.strip_prefix(key));
+    field("file:").is_some_and(|f| f.eq_ignore_ascii_case("pier.exe")) && field("version:") == Some(version.trim_start_matches('v'))
 }
 
 fn wait_for(cond: impl Fn() -> bool, secs: u64) -> bool {
@@ -129,7 +147,7 @@ pub fn install(r: &Release, status: &dyn Fn(&str)) -> Result<(), String> {
     download(exe_url, &new)?;
     download(sig_url, &sig)?;
     status("Checking signature…");
-    if let Err(e) = verify(&new, &sig) {
+    if let Err(e) = verify(&new, &sig, &r.version) {
         let _ = std::fs::remove_file(&new);
         let _ = std::fs::remove_file(&sig);
         return Err(e);
@@ -234,13 +252,50 @@ mod tests {
         let (exe_url, sig_url) = (r.exe_url.expect("pier.exe asset"), r.sig_url.expect("pier.exe.minisig asset"));
         download(&exe_url, &exe).unwrap();
         download(&sig_url, &sig).unwrap();
-        verify(&exe, &sig).expect("signature matches the built-in key");
+        verify(&exe, &sig, &r.version).expect("signature matches the built-in key and names this version");
         // A changed byte must fail.
         let mut bytes = std::fs::read(&exe).unwrap();
         bytes[1000] ^= 1;
         std::fs::write(&exe, bytes).unwrap();
-        assert!(verify(&exe, &sig).is_err());
+        assert!(verify(&exe, &sig, &r.version).is_err());
         println!("verified {} ({exe_url})", r.version);
+    }
+
+    /// A throwaway key pair and a signature over `data` with `comment`, like pier-release makes.
+    fn signed(data: &[u8], comment: &str) -> (String, String) {
+        let kp = minisign::KeyPair::generate_unencrypted_keypair().unwrap();
+        let sig = minisign::sign(None, &kp.sk, std::io::Cursor::new(data), Some(comment), None).unwrap();
+        (kp.pk.to_box().unwrap().to_string(), sig.to_string())
+    }
+
+    #[test]
+    fn accepts_a_signature_for_this_file_and_version() {
+        let (pk, sig) = signed(b"exe", "file:pier.exe version:0.2.0");
+        assert_eq!(verify_with(&pk, b"exe", &sig, "0.2.0"), Ok(()));
+        assert_eq!(verify_with(&pk, b"exe", &sig, "v0.2.0"), Ok(()));
+    }
+
+    #[test]
+    fn refuses_changed_files_and_other_keys() {
+        let (pk, sig) = signed(b"exe", "file:pier.exe version:0.2.0");
+        let (other_pk, _) = signed(b"exe", "file:pier.exe version:0.2.0");
+        assert!(verify_with(&pk, b"exf", &sig, "0.2.0").is_err());
+        assert!(verify_with(&other_pk, b"exe", &sig, "0.2.0").is_err());
+        assert!(verify_with(&pk, b"exe", "<html>404</html>", "0.2.0").is_err());
+    }
+
+    #[test]
+    fn refuses_a_signature_for_another_version_or_file() {
+        // An older signed pier.exe published as a newer release must not install.
+        let (pk, sig) = signed(b"exe", "file:pier.exe version:0.1.0");
+        assert!(verify_with(&pk, b"exe", &sig, "0.2.0").is_err());
+        let (pk, sig) = signed(b"exe", "file:pier.exe version:0.9.0-rc.1");
+        assert!(verify_with(&pk, b"exe", &sig, "0.9.0").is_err());
+        let (pk, sig) = signed(b"exe", "file:other.exe version:0.2.0");
+        assert!(verify_with(&pk, b"exe", &sig, "0.2.0").is_err());
+        // Signatures from before versions were signed (0.1.0) name no version.
+        let (pk, sig) = signed(b"exe", "file:pier.exe");
+        assert!(verify_with(&pk, b"exe", &sig, "0.2.0").is_err());
     }
 
     #[test]

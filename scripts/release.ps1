@@ -34,7 +34,7 @@ try {
     Copy-Item (Join-Path $target 'release\pier.exe') (Join-Path $dist 'pier.exe') -Force
     & (Join-Path $target 'release\pier-release.exe') stamp-icon (Join-Path $dist 'pier.exe') (Join-Path $root 'assets\pier.ico')
     if ($LASTEXITCODE -ne 0) { throw 'icon stamping failed' }
-    & (Join-Path $target 'release\pier-release.exe') sign $key (Join-Path $dist 'pier.exe')
+    & (Join-Path $target 'release\pier-release.exe') sign $key (Join-Path $dist 'pier.exe') $version
     if ($LASTEXITCODE -ne 0) { throw 'signing failed' }
 
     # The download: a Pier folder to extract anywhere. The updater keeps using pier.exe + .minisig.

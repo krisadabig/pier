@@ -1,7 +1,7 @@
 //! Pier's release signing (minisign format, so `minisign -V` can check it too).
 //!
 //!   pier-release keygen <secret-key-file> <public-key-file>   asks for a password
-//!   pier-release sign <secret-key-file> <file>                writes <file>.minisig
+//!   pier-release sign <secret-key-file> <file> <version>      writes <file>.minisig
 //!   pier-release stamp-icon <exe> <ico>                       puts the icon into the exe
 
 use std::fs::File;
@@ -12,9 +12,9 @@ fn main() {
     let args: Vec<String> = std::env::args().collect();
     let r = match args.get(1).map(String::as_str) {
         Some("keygen") if args.len() == 4 => keygen(&args[2], &args[3]),
-        Some("sign") if args.len() == 4 => sign(&args[2], &args[3]),
+        Some("sign") if args.len() == 5 => sign(&args[2], &args[3], &args[4]),
         Some("stamp-icon") if args.len() == 4 => stamp_icon(&args[2], &args[3]),
-        _ => Err("usage: pier-release keygen <secret-key> <public-key> | sign <secret-key> <file> | stamp-icon <exe> <ico>".into()),
+        _ => Err("usage: pier-release keygen <secret-key> <public-key> | sign <secret-key> <file> <version> | stamp-icon <exe> <ico>".into()),
     };
     if let Err(e) = r {
         eprintln!("error: {e}");
@@ -39,13 +39,19 @@ fn keygen(secret: &str, public: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn sign(secret: &str, file: &str) -> Result<(), String> {
+/// The signed ("trusted") comment: which file and which version the signature is for. Pier
+/// refuses a signature naming another version, so an old release can't be passed off as new.
+fn signed_comment(file_name: &str, version: &str) -> String {
+    format!("file:{file_name} version:{}", version.trim_start_matches('v'))
+}
+
+fn sign(secret: &str, file: &str, version: &str) -> Result<(), String> {
     let sk_box = minisign::SecretKeyBox::from_string(&std::fs::read_to_string(secret).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
     // Asks for the password on the terminal.
     let sk = sk_box.into_secret_key(None).map_err(|e| e.to_string())?;
     let data = File::open(file).map_err(|e| e.to_string())?;
     let name = Path::new(file).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    let sig = minisign::sign(None, &sk, data, Some(&format!("file:{name}")), None).map_err(|e| e.to_string())?;
+    let sig = minisign::sign(None, &sk, data, Some(&signed_comment(&name, version)), None).map_err(|e| e.to_string())?;
     std::fs::write(format!("{file}.minisig"), sig.to_string()).map_err(|e| e.to_string())?;
     println!("Signed {file}");
     Ok(())
@@ -110,11 +116,13 @@ mod tests {
         let stored = kp.sk.to_box(None).unwrap().to_string();
         let sk = minisign::SecretKeyBox::from_string(&stored).unwrap().into_secret_key(Some("test".into())).unwrap();
         let data = b"pier.exe bytes";
-        let sig = minisign::sign(None, &sk, std::io::Cursor::new(data), Some("file:pier.exe"), None).unwrap().to_string();
+        let sig = minisign::sign(None, &sk, std::io::Cursor::new(data), Some(&super::signed_comment("pier.exe", "v1.2.3")), None).unwrap().to_string();
         let pk = minisign_verify::PublicKey::decode(pk_text.trim()).unwrap();
         let s = minisign_verify::Signature::decode(&sig).unwrap();
         assert!(pk.verify(data, &s, false).is_ok());
         assert!(pk.verify(b"tampered", &s, false).is_err());
+        // The format Pier's updater reads (update.rs, `signed_for`); change both together.
+        assert_eq!(s.trusted_comment(), "file:pier.exe version:1.2.3");
     }
 
     #[test]

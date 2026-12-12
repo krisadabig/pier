@@ -41,6 +41,8 @@ strip = true
 panic = "abort"
 
 [dev-dependencies]
+# Signs throwaway test files, to check the updater against real signatures.
+minisign = { version = "0.7", default-features = false }
 # Only for writing assets/pier.ico in a test; the app itself has no PNG code.
 tiny-skia = { version = "0.12", default-features = false, features = ["std", "simd", "png-format"] }
 
