@@ -51,19 +51,6 @@ fn other_than_explorer(cmd: &str) -> Option<String> {
     let name = std::path::Path::new(exe).file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
     (!exe.is_empty() && name != "explorer.exe").then(|| exe.to_string())
 }
-/// After an in-app update, keeps the version shown in Settings → Apps right. No-op when Pier
-/// wasn't installed by the installer (no Uninstall key).
-pub fn sync_installed_version(version: &str) {
-    let k = wide(r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Pier");
-    let name = wide("DisplayVersion");
-    unsafe {
-        if RegGetValueW(HKEY_CURRENT_USER, PCWSTR(k.as_ptr()), PCWSTR(name.as_ptr()), RRF_RT_REG_SZ, None, None, None) != ERROR_SUCCESS {
-            return;
-        }
-        let data = wide(version);
-        let _ = RegSetKeyValueW(HKEY_CURRENT_USER, PCWSTR(k.as_ptr()), PCWSTR(name.as_ptr()), REG_SZ.0, Some(data.as_ptr() as *const _), (data.len() * 2) as u32);
-    }
-}
 
 pub fn autostart_enabled() -> bool {
     let k = wide(RUN_KEY);

@@ -2,7 +2,7 @@
 #
 #   .\scripts\release.ps1 -NewKey   Once: makes the signing key (asks for a password).
 #                                   Commit keys\pier.pub afterwards; Pier builds after that trust it.
-#   .\scripts\release.ps1 -DryRun   Builds dist\PierSetup.exe and the signed pier.exe, publishes nothing.
+#   .\scripts\release.ps1 -DryRun   Builds the signed pier.exe and dist\Pier-<version>.zip, publishes nothing.
 #   .\scripts\release.ps1           Also creates the GitHub release v<version> with the files.
 #
 # The secret key lives outside the repo, in %USERPROFILE%\.minisign\pier.key. Back it up: without it
@@ -37,14 +37,20 @@ try {
     & (Join-Path $target 'release\pier-release.exe') sign $key (Join-Path $dist 'pier.exe')
     if ($LASTEXITCODE -ne 0) { throw 'signing failed' }
 
-    # The installer (NSIS) wraps the signed exe. The updater keeps using pier.exe + .minisig.
-    $nsis = (Get-Command makensis -ErrorAction SilentlyContinue).Source
-    if (-not $nsis) { $nsis = Join-Path ${env:ProgramFiles(x86)} 'NSIS\makensis.exe' }
-    if (-not (Test-Path $nsis)) { throw 'NSIS not found. Install it: winget install NSIS.NSIS' }
-    $setup = Join-Path $dist 'PierSetup.exe'
-    & $nsis /V2 "/DVERSION=$version" "/DEXE=$(Join-Path $dist 'pier.exe')" "/DOUT=$setup" (Join-Path $root 'installer\pier.nsi')
-    if ($LASTEXITCODE -ne 0) { throw 'installer build failed' }
-    $sums = foreach ($f in 'PierSetup.exe', 'pier.exe') { (Get-FileHash (Join-Path $dist $f) -Algorithm SHA256).Hash.ToLower() + "  $f" }
+    # The download: a Pier folder to extract anywhere. The updater keeps using pier.exe + .minisig.
+    $zipName = "Pier-$version.zip"
+    $stage = Join-Path $dist 'zip'
+    Remove-Item -Recurse -Force $stage -ErrorAction SilentlyContinue
+    $folder = Join-Path $stage 'Pier'
+    New-Item -ItemType Directory -Force $folder | Out-Null
+    Copy-Item (Join-Path $dist 'pier.exe') $folder
+    Copy-Item (Join-Path $root 'LICENSE') (Join-Path $folder 'LICENSE.txt')
+    Copy-Item (Join-Path $root 'THIRD_PARTY_NOTICES.md') $folder
+    Copy-Item (Join-Path $root 'scripts\README.txt') $folder
+    $zip = Join-Path $dist $zipName
+    Remove-Item -Force $zip -ErrorAction SilentlyContinue
+    Compress-Archive -Path $folder -DestinationPath $zip
+    $sums = foreach ($f in $zipName, 'pier.exe') { (Get-FileHash (Join-Path $dist $f) -Algorithm SHA256).Hash.ToLower() + "  $f" }
     [IO.File]::WriteAllText((Join-Path $dist 'SHA256SUMS.txt'), ($sums -join "`n") + "`n")
 
     # Release notes: this version's section of CHANGELOG.md.
@@ -57,11 +63,11 @@ try {
     $notesFile = Join-Path $dist 'notes.md'
     [IO.File]::WriteAllText($notesFile, ($notes -join "`n").Trim() + "`n")
 
-    if ($DryRun) { Write-Host "Built dist\PierSetup.exe and signed dist\pier.exe ($version). Not published."; return }
+    if ($DryRun) { Write-Host "Built dist\$zipName and signed dist\pier.exe ($version). Not published."; return }
     $gh = (Get-Command gh -ErrorAction SilentlyContinue).Source
     if (-not $gh) { $gh = Join-Path $env:ProgramFiles 'GitHub CLI\gh.exe' }
     if (-not (Test-Path $gh)) { throw 'GitHub CLI (gh) not found. Install it, or publish dist\ by hand.' }
-    & $gh release create "v$version" $setup (Join-Path $dist 'pier.exe') (Join-Path $dist 'pier.exe.minisig') (Join-Path $dist 'SHA256SUMS.txt') --title "Pier $version" --notes-file $notesFile
+    & $gh release create "v$version" $zip (Join-Path $dist 'pier.exe') (Join-Path $dist 'pier.exe.minisig') (Join-Path $dist 'SHA256SUMS.txt') --title "Pier $version" --notes-file $notesFile
 } finally {
     Pop-Location
 }

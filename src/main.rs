@@ -1106,7 +1106,6 @@ fn main() {
         }
 
         restore_taskbar_once();
-        system::sync_installed_version(update::VERSION);
 
         let hinst: HINSTANCE = GetModuleHandleW(None).unwrap_or_default().into();
         let wc = WNDCLASSEXW {
