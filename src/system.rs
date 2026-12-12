@@ -62,6 +62,28 @@ pub fn inside_archive(exe: &std::path::Path, temp: &std::path::Path) -> bool {
     })
 }
 
+/// Takes the named lock that lets only one Pier run, trying for up to `wait_ms` while another
+/// process holds it. Keep the handle while running; Windows lets go of it when the process ends.
+pub fn take_lock(name: &str, wait_ms: u64) -> Option<HANDLE> {
+    use windows::Win32::System::Threading::CreateMutexW;
+    let name = wide(name);
+    let mut waited = 0;
+    loop {
+        let h = unsafe { CreateMutexW(None, false, PCWSTR(name.as_ptr())) }.ok()?;
+        if unsafe { GetLastError() } != ERROR_ALREADY_EXISTS {
+            return Some(h);
+        }
+        unsafe {
+            let _ = CloseHandle(h);
+        }
+        if waited >= wait_ms {
+            return None;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        waited += 100;
+    }
+}
+
 pub fn autostart_enabled() -> bool {
     let k = wide(RUN_KEY);
     let v = wide("Pier");
@@ -145,8 +167,26 @@ pub fn tell_pier_to_reload() {
 
 #[cfg(test)]
 mod tests {
-    use super::{inside_archive, other_than_explorer};
+    use super::{inside_archive, other_than_explorer, take_lock};
     use std::path::Path;
+    use windows::Win32::Foundation::CloseHandle;
+
+    #[test]
+    fn lock_is_taken_once_and_can_be_waited_for() {
+        let name = format!("Local\\PierTest.Lock.{}", std::process::id());
+        let first = take_lock(&name, 0).expect("free lock");
+        assert!(take_lock(&name, 0).is_none(), "a second Pier must not start");
+        assert!(take_lock(&name, 300).is_none(), "held throughout: waiting gives up");
+        // Let go of it while a new Pier is waiting, as the old version does when it exits.
+        let raw = first.0 as usize;
+        let releaser = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            unsafe { CloseHandle(windows::Win32::Foundation::HANDLE(raw as _)) }.unwrap();
+        });
+        let second = take_lock(&name, 3000).expect("taken once released");
+        releaser.join().unwrap();
+        unsafe { CloseHandle(second) }.unwrap();
+    }
 
     #[test]
     fn knows_when_it_runs_from_inside_a_zip() {

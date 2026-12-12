@@ -29,7 +29,7 @@ use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows::Win32::System::Threading::{CreateMutexW, GetCurrentProcessId};
+use windows::Win32::System::Threading::GetCurrentProcessId;
 use windows::Win32::UI::HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, GetDpiForWindow, SetProcessDpiAwarenessContext};
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::Shell::*;
@@ -1139,22 +1139,11 @@ fn main() {
             return;
         }
 
-        let mutex_name = wide("Local\\PierDock.SingleInstance");
-        let mut _mutex = CreateMutexW(None, false, PCWSTR(mutex_name.as_ptr()));
-        let mut taken = GetLastError() == ERROR_ALREADY_EXISTS;
         // Just updated: the old version may still be exiting (0.1.0's updater only waited for its
         // window to go), so give it up to 5 s to let go of the lock.
-        let mut tries = if args.iter().any(|a| a == "--updated") { 50 } else { 0 };
-        while taken && tries > 0 {
-            if let Ok(h) = _mutex {
-                let _ = CloseHandle(h);
-            }
-            std::thread::sleep(std::time::Duration::from_millis(100));
-            _mutex = CreateMutexW(None, false, PCWSTR(mutex_name.as_ptr()));
-            taken = GetLastError() == ERROR_ALREADY_EXISTS;
-            tries -= 1;
-        }
-        if taken {
+        let wait = if args.iter().any(|a| a == "--updated") { 5000 } else { 0 };
+        let _lock = system::take_lock("Local\\PierDock.SingleInstance", wait);
+        if _lock.is_none() {
             // Starting Pier again (Start menu, desktop) shows the button if hidden, and opens Settings.
             if !running.is_invalid() {
                 let _ = PostMessageW(running, WM_APP_SHOW, WPARAM(0), LPARAM(0));

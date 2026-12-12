@@ -345,6 +345,7 @@ mod tests {
     #[test]
     fn copies_old_settings_once() {
         let root = std::env::temp_dir().join(format!("pier-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root); // left over from an earlier run that failed
         let (old, new) = (root.join("old"), root.join("new"));
         std::fs::create_dir_all(&old).unwrap();
         std::fs::create_dir_all(&new).unwrap();
