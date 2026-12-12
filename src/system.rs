@@ -44,6 +44,28 @@ pub fn downloads_folder() -> String {
     }
 }
 
+/// True when Windows opens folders with `exe` (the program registered itself for Folder\open,
+/// as Arke can). Windows then hands it "show this file in its folder" requests too.
+pub fn opens_folders(exe: &str) -> bool {
+    let k = wide(r"Folder\shell\open\command");
+    let mut buf = vec![0u16; 1024];
+    let mut len = (buf.len() * 2) as u32;
+    let ok = unsafe {
+        RegGetValueW(HKEY_CLASSES_ROOT, PCWSTR(k.as_ptr()), PCWSTR::null(), RRF_RT_REG_SZ | RRF_RT_REG_EXPAND_SZ, None, Some(buf.as_mut_ptr() as *mut _), Some(&mut len))
+    } == ERROR_SUCCESS;
+    ok && command_runs(&crate::util::from_wide(&buf), exe)
+}
+
+/// Whether the command line `cmd` (`"C:\…\arke.exe" "%1"`) starts `exe`.
+fn command_runs(cmd: &str, exe: &str) -> bool {
+    let cmd = cmd.trim_start();
+    let first = match cmd.strip_prefix('"') {
+        Some(rest) => rest.split('"').next().unwrap_or(""),
+        None => cmd.split_whitespace().next().unwrap_or(""),
+    };
+    !exe.trim().is_empty() && first.eq_ignore_ascii_case(exe.trim())
+}
+
 /// After an in-app update, keeps the version shown in Settings → Apps right. No-op when Pier
 /// wasn't installed by the installer (no Uninstall key).
 pub fn sync_installed_version(version: &str) {
@@ -125,7 +147,17 @@ pub fn tell_pier_to_reload() {
 
 #[cfg(test)]
 mod tests {
-    use super::usable_file_manager;
+    use super::{command_runs, usable_file_manager};
+
+    #[test]
+    fn reads_the_program_of_a_folder_command() {
+        let arke = r"C:\Program Files\Arke\arke.exe";
+        assert!(command_runs(r#""C:\Program Files\Arke\arke.exe" "%1""#, arke));
+        assert!(command_runs(r#""c:\program files\arke\ARKE.EXE""#, arke));
+        assert!(command_runs(r"C:\Tools\fm.exe %1", r"C:\Tools\fm.exe"));
+        assert!(!command_runs(r"C:\WINDOWS\Explorer.exe", arke));
+        assert!(!command_runs(r#""C:\Program Files\Arke\arke.exe" "%1""#, ""));
+    }
 
     #[test]
     fn missing_file_manager_falls_back_to_explorer() {
