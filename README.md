@@ -32,16 +32,21 @@ The pie holds up to 6 items per level; any more go into a **More** slice automat
 
 ## Install
 
-1. Download `PierSetup.exe` from the [latest release](https://github.com/krisadabig/pier/releases/latest) and run it.
-   It installs just for you, in `%LOCALAPPDATA%\Programs\Pier`, so Windows won't ask for administrator rights.
-   You can choose a Start menu shortcut and whether Pier starts with Windows.
-2. On first run the menu gets Start, Downloads, Recycle Bin and the apps pinned to your taskbar.
-3. To remove Pier: **Settings → Apps → Installed apps → Pier → Uninstall**. It asks whether to keep your settings.
+Pier is portable: there's nothing to install.
 
-Windows SmartScreen may warn the first time, because the installer isn't code-signed with a paid certificate.
-Choose **More info → Run anyway**. Updates are signed (see Releases) and checked before they're installed.
+1. Download `Pier-<version>.zip` from the [latest release](https://github.com/krisadabig/pier/releases/latest).
+2. Extract it, move the `Pier` folder somewhere permanent (for example `C:\Tools\Pier`), and run `pier.exe`.
+   Your settings are saved in the `data` folder beside it. If that folder can't be written to (for example
+   under Program Files), they go to `%APPDATA%\Pier` instead.
+3. On first run the menu gets Start, Downloads, Recycle Bin and the apps pinned to your taskbar. Right-click the
+   button and choose **Start with Windows** to keep it around.
 
-Prefer no installer? Take `pier.exe` from the release and put it anywhere; it runs the same.
+Windows SmartScreen may warn the first time, because `pier.exe` isn't code-signed with a paid certificate.
+Choose **More info → Run anyway**. Updates are signed (see Releases) and checked before they're installed; they
+replace `pier.exe` in its folder.
+
+To remove Pier: **Settings → About → Remove Pier from this PC**. It turns off Start with Windows and deletes
+the settings, then shows the `Pier` folder for you to delete.
 
 - `pier.exe --quit` closes Pier.
 - Running `pier.exe` again while it's hidden shows the button.
@@ -60,7 +65,7 @@ Right-click the button → **Settings…** (or run `pier.exe` again). Four pages
 
 Changes save at once and the button follows. `Ctrl+Z` undoes, `Delete` removes the selected menu item.
 
-Everything lives in `%APPDATA%\Pier\config.json`, which you can still edit by hand; Pier reloads it when
+Everything lives in `data\config.json` beside `pier.exe`, which you can still edit by hand; Pier reloads it when
 you save. If the file has a mistake, Settings opens and offers to use the last good settings.
 
 ```json
@@ -98,7 +103,7 @@ you save. If the file has a mistake, Settings opens and offers to use the last g
 Actions: `open` (`path`, optional `args`: an app, shortcut, file, folder or link), `start`, `downloads`,
 `recycle_bin`, `submenu` (`items`).
 
-Where the button sits is kept apart in `%APPDATA%\Pier\state.json`, so moving it never rewrites your
+Where the button sits is kept apart in `data\state.json`, so moving it never rewrites your
 settings.
 
 **Coming from the dock version?** Pier turns your pinned apps into menu items on first run, keeps a copy of
@@ -125,7 +130,7 @@ Notes for the GNU toolchain (`stable-x86_64-pc-windows-gnu`):
 
 ```powershell
 .\scripts\release.ps1 -NewKey    # once: makes the signing key (you type its password)
-.\scripts\release.ps1 -DryRun    # builds, stamps the icon, signs dist\pier.exe, makes dist\PierSetup.exe (needs NSIS: winget install NSIS.NSIS)
+.\scripts\release.ps1 -DryRun    # builds, stamps the icon, signs dist\pier.exe, makes dist\Pier-<version>.zip
 .\scripts\release.ps1            # also creates the GitHub release from CHANGELOG.md
 cargo test -p pier published_release_verifies -- --ignored   # then: download and verify it like Pier does
 ```
@@ -134,7 +139,7 @@ The secret key is kept in `%USERPROFILE%\.minisign\pier.key`, outside the repo. 
 existing copies of Pier won't accept new updates. The app icon in `assets\pier.ico` is drawn from the real
 button; after changing the button, run `cargo test -p pier write_app_icon -- --ignored`.
 
-Set `PIER_LOG=1` before starting Pier to write a debug log to `%TEMP%\pier.log`.
+Set `PIER_LOG=1` before starting Pier to write a debug log to `pier.log` in the settings folder.
 
 ## Known limits
 

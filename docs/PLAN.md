@@ -285,7 +285,7 @@ window, and a way to update itself.
 #### Open questions
 
 - The update dot shows on the button and as "Update to X…" in the right-click menu (decided while building).
-- Installer: decided: NSIS, per-user, ~600 KB; the plain exe stays available. Tray icon or not?
+- Distribution: decided: portable only (a zip with a Pier folder, settings in data\). Tray icon or not?
 - Light theme too, following Windows, or dark only (matches the pie)?
 
 ### Phase 3: gestures and hotkey

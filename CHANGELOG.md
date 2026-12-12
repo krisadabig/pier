@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Portable.** Pier comes as a zip: extract the `Pier` folder anywhere and run it. Settings live in `data\`
+  beside `pier.exe` (copied from `%APPDATA%\Pier` on first run). Settings → About → **Remove Pier from this PC**
+  undoes everything outside the folder. The installer is gone: if you installed 0.1.0, uninstall it from
+  Settings → Apps first and keep your settings.
 - **Folders follow Windows.** Pier opens folders with the app Windows uses for folders: File Explorer, or the
   one you made the default (such as Arke). The File manager setting is gone; the Downloads fan's last row
   names that app and shows its icon.
