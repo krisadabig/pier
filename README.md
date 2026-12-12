@@ -92,7 +92,7 @@ you save. If the file has a mistake, Settings opens and offers to use the last g
 |---|---|
 | `button.size` | Diameter at 100 % display scaling (24–128). |
 | `button.idle_opacity` | How visible the button is when not in use (0.1–1.0). |
-| `button.fade_after` | Seconds before it fades. |
+| `button.fade_after` | Seconds before it fades (1–60). |
 | `button.hold_ms` | How long to hold before the pie opens (120–1000 ms). |
 | `hide_on_fullscreen` | Hide while a full-screen app is in front. |
 | `running_dots` | Show a dot next to apps that are open. |

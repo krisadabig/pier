@@ -189,7 +189,7 @@ pub fn modified_time() -> Option<std::time::SystemTime> {
 fn tidy(c: &mut Config) {
     c.button.size = c.button.size.clamp(24, 128);
     c.button.idle_opacity = c.button.idle_opacity.clamp(0.1, 1.0);
-    c.button.fade_after = c.button.fade_after.clamp(0.5, 600.0);
+    c.button.fade_after = c.button.fade_after.clamp(1.0, 60.0);
     c.button.hold_ms = c.button.hold_ms.clamp(120, 1000);
     c.downloads.items = c.downloads.items.clamp(1, 12);
 }
@@ -411,6 +411,15 @@ mod tests {
         let m = default_menu(c.pinned.clone().unwrap());
         assert_eq!(m.len(), 4);
         // Settings Pier no longer has (like the old file_manager) are ignored, not errors.
+    }
+
+    #[test]
+    fn keeps_fade_time_in_the_sliders_range() {
+        // The Fade after slider goes 1–60 s; a value outside that would jump when first dragged.
+        let fade = |v: &str| parse(&format!(r#"{{ "button": {{ "fade_after": {v} }} }}"#)).unwrap().button.fade_after;
+        assert_eq!(fade("600"), 60.0);
+        assert_eq!(fade("0.2"), 1.0);
+        assert_eq!(fade("12"), 12.0);
     }
 
     #[test]

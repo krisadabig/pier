@@ -34,7 +34,7 @@ pub fn general(ui: &mut Ui, d: &mut Data) {
         b.idle_opacity = op / 100.0;
     }
     let mut fade = b.fade_after;
-    if ui.slider_row(id("fade"), "Fade after", "Seconds before the button fades.", &mut fade, 1.0, 30.0, 1.0, &|v| format!("{v:.0} s")) {
+    if ui.slider_row(id("fade"), "Fade after", "Seconds before the button fades.", &mut fade, 1.0, 60.0, 1.0, &|v| format!("{v:.0} s")) {
         b.fade_after = fade;
     }
     let mut hold = b.hold_ms as f32;

@@ -18,6 +18,8 @@
 - **Fixed:** the Size and Hold sliders didn't reach the full ranges the settings file allows.
 - **Fixed:** an update could report success while the old version was still running; it now waits
   for the old Pier to exit and checks that the new one really started.
+- **Changed:** Fade after goes up to 60 s (was 30 s on the slider); the settings file now uses the same
+  1–60 s range (it allowed 0.5–600 s, which jumped when the slider was touched).
 - **Fixed:** with Downloads pinned to the taskbar, the first-run menu showed Downloads twice.
 - **Safer updates:** the signature now names the version, so an older signed Pier can't be
   installed as a newer one.
