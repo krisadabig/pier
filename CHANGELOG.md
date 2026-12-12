@@ -1,0 +1,18 @@
+# Changelog
+
+## 0.1.0
+
+First release.
+
+- **The button.** A small floating button that fades when idle. Press and flick, or click, to open a pie menu of
+  your apps, folders, Start and Recycle Bin. Drag it anywhere; it hides while a full-screen app is in front.
+- **Downloads.** Your newest files stack up beside the button with thumbnails. Click to open, drag a file
+  into another app, or right-click to show it in its folder or move it to the Recycle Bin.
+- **Settings window.** General, Menu, Downloads and About pages. Every change applies at once, and Ctrl+Z
+  undoes. The menu editor adds apps from the Start menu, by browsing or by dragging files in; reorder, group,
+  rename and pick icons, with a live preview of the pie.
+- **File manager choice.** Folders open in File Explorer, Arke (when installed) or another app you pick.
+- **Installer.** `PierSetup.exe` installs Pier just for you (no administrator prompt), with an optional Start
+  menu shortcut and start with Windows. Uninstall from Settings → Apps; it asks whether to keep your settings.
+- **Signed updates.** Pier can check GitHub once a day and installs a new version only after checking its
+  signature.
