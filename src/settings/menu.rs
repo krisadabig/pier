@@ -19,6 +19,13 @@ pub struct MenuState {
     preview: Option<(String, Pixmap)>,
 }
 
+impl MenuState {
+    /// Forgets a drag in progress: the row it started on may have moved or gone.
+    pub fn cancel_drag(&mut self) {
+        self.drag = None;
+    }
+}
+
 struct Drag {
     from: usize,
     start_y: f32,
@@ -147,7 +154,7 @@ fn apply_drop(lv: &mut Vec<MenuItem>, from: usize, drop: Drop) -> Option<usize> 
             Some(to)
         }
         Drop::Into(g) => {
-            if g == from || !matches!(lv.get(g).map(|m| &m.action), Some(Action::Submenu { .. })) {
+            if g == from || from >= lv.len() || !matches!(lv.get(g).map(|m| &m.action), Some(Action::Submenu { .. })) {
                 return Some(from);
             }
             let item = lv.remove(from);
@@ -640,6 +647,9 @@ mod tests {
         assert_eq!(names(&v), ["0", "g1", "1"]);
         // Not into something that isn't a group.
         assert_eq!(apply_drop(&mut v, 0, Drop::Into(2)), Some(0));
+        assert_eq!(names(&v), ["0", "g1", "1"]);
+        // A drag that started on a row since deleted changes nothing.
+        assert_eq!(apply_drop(&mut v, 5, Drop::Into(1)), Some(5));
         assert_eq!(names(&v), ["0", "g1", "1"]);
     }
 

@@ -107,6 +107,8 @@ impl Data {
             self.last_push = None;
             self.remember(before);
             self.changed = true;
+            // A drag in progress points at a row number the change may have moved.
+            self.menu.cancel_drag();
         }
     }
 
@@ -130,6 +132,7 @@ impl Data {
             self.changed = true;
             self.last_push = None;
             self.toast = None;
+            self.menu.cancel_drag();
         }
     }
 
@@ -148,6 +151,7 @@ impl Data {
             self.cfg = config::load().0;
         }
         self.state = config::load_state();
+        self.menu.cancel_drag();
         self.downloads_dir = self.cfg.downloads.path.clone().filter(|p| !p.trim().is_empty()).unwrap_or_else(system::downloads_folder);
     }
 }
