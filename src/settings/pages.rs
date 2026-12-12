@@ -126,6 +126,9 @@ pub struct About {
     pub installing: Option<String>,
     pub install_error: Option<String>,
     pub confirm_reset: bool,
+    pub confirm_remove: bool,
+    /// Pier was removed from this PC: nothing may be saved again.
+    pub removed: bool,
 }
 
 enum Work {
@@ -195,6 +198,9 @@ fn start_install(d: &mut Data, rel: Release) {
 pub fn about(ui: &mut Ui, d: &mut Data) {
     let k = ui.k();
     ui.title("About");
+    if d.about.removed {
+        return removed(ui);
+    }
     let r = ui.row(84.0);
     ui.card(id("about-head"), r, false);
     let s = 44.0 * k;
@@ -288,8 +294,26 @@ pub fn about(ui: &mut Ui, d: &mut Data) {
     }
 
     ui.section("Remove");
-    if ui.action_row(id("remove"), None, "Remove Pier from this PC", "Closes Pier, turns off Start with Windows and deletes its settings. Then you delete the Pier folder.", &[("Remove…", Style::Danger)]).is_some() {
-        remove_from_pc();
+    let label = if d.about.confirm_remove { ("Click again to remove", Style::Danger) } else { ("Remove…", Style::Secondary) };
+    if ui.action_row(id("remove"), None, "Remove Pier from this PC", "Closes Pier, turns off Start with Windows and deletes its settings. Then you delete the Pier folder.", &[label]).is_some() {
+        if d.about.confirm_remove {
+            remove_from_pc();
+            d.about.removed = true;
+        } else {
+            d.about.confirm_remove = true;
+        }
+    }
+}
+
+/// After "Remove Pier from this PC": the only thing left to do is close the window.
+fn removed(ui: &mut Ui) {
+    let k = ui.k();
+    let r = ui.row(84.0);
+    ui.card(id("removed"), r, false);
+    ui.text(R::new(r.x + 20.0 * k, r.cy() - 22.0 * k, r.w - 40.0 * k, 24.0 * k), "Pier is removed from this PC", F::Strong, t::TEXT, 0);
+    ui.text(R::new(r.x + 20.0 * k, r.cy() + 2.0 * k, r.w - 40.0 * k, 20.0 * k), "To finish, delete the Pier folder. It's open in another window.", F::Small, t::MUTED, 0);
+    if ui.action_row(id("removed-close"), None, "Close this window", "Nothing else is left to do here.", &[("Close", Style::Primary)]).is_some() {
+        unsafe { windows::Win32::UI::WindowsAndMessaging::PostQuitMessage(0) };
     }
 }
 
@@ -298,15 +322,6 @@ pub fn about(ui: &mut Ui, d: &mut Data) {
 fn remove_from_pc() {
     use windows::Win32::Foundation::{LPARAM, WPARAM};
     use windows::Win32::UI::WindowsAndMessaging::*;
-    let owner = system::find_window(system::SETTINGS_CLASS).unwrap_or_default();
-    let ask = |text: &str, style: MESSAGEBOX_STYLE| {
-        let (t, c) = (util::wide(text), util::wide("Pier"));
-        unsafe { MessageBoxW(owner, windows::core::PCWSTR(t.as_ptr()), windows::core::PCWSTR(c.as_ptr()), style) }
-    };
-    let q = "Remove Pier from this PC?\n\nPier closes, Start with Windows is turned off, and Pier's settings are deleted. Then Pier's folder opens so you can delete it.";
-    if ask(q, MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) != IDYES {
-        return;
-    }
     if let Some(h) = system::pier_window() {
         unsafe {
             let _ = PostMessageW(h, WM_CLOSE, WPARAM(0), LPARAM(0));
@@ -327,9 +342,6 @@ fn remove_from_pc() {
     {
         util::show_in_folder(&folder.to_string_lossy());
     }
-    ask("Pier is removed from this PC.\n\nTo finish, delete the Pier folder.", MB_OK | MB_ICONINFORMATION);
-    // Exit now: closing normally would save the settings again.
-    std::process::exit(0);
 }
 
 fn open_text(path: &str) {

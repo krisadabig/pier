@@ -240,7 +240,7 @@ impl Win {
                 }
                 ui.text(R::new(r.x + 14.0 * k, r.y, 20.0 * k, r.h), glyph, F::Icon, if on { t::TEXT } else { t::MUTED }, 1);
                 ui.text(R::new(r.x + 44.0 * k, r.y, r.w - 50.0 * k, r.h), name, F::Body, t::TEXT, 0);
-                if resp.clicked && self.d.broken.is_none() {
+                if resp.clicked && self.d.broken.is_none() && !self.d.about.removed {
                     self.d.page = *p;
                 }
                 y += (t::NAV_H + 4.0) * k;
@@ -381,7 +381,8 @@ impl Win {
         unsafe {
             let _ = KillTimer(self.hwnd, SAVE_TIMER);
         }
-        if self.d.broken.is_some() {
+        // After "Remove Pier from this PC" a save would bring the settings back.
+        if self.d.broken.is_some() || self.d.about.removed {
             return;
         }
         if config::save(&self.d.cfg).is_ok() {
@@ -397,7 +398,7 @@ impl Win {
     /// The file changed outside this window (hand edit, or fixed after an error): read it again.
     fn poll(&mut self) {
         let m = config::modified_time();
-        if m != self.cfg_mtime {
+        if m != self.cfg_mtime && !self.d.about.removed {
             self.cfg_mtime = m;
             let was_broken = self.d.broken.is_some();
             self.d.reload_from_disk();
