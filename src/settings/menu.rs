@@ -210,6 +210,8 @@ pub fn page(ui: &mut Ui, d: &mut Data) {
         add_item(d, g);
     }
     ui.y += bar.h + 12.0 * k;
+    // New group may have just added (and selected) an item: draw the list as it is now.
+    let items = level(&mut d.cfg, &path).clone();
 
     if items.is_empty() {
         let r = ui.row(96.0);
@@ -262,7 +264,7 @@ fn list(ui: &mut Ui, d: &mut Data, items: &[MenuItem], top: bool) {
     let y0 = ui.y;
     let rows: Vec<R> = (0..items.len()).map(|i| R::new(ui.x, y0 + i as f32 * (row_h + gap), ui.w, row_h)).collect();
     // Space for the selected item's details, under it.
-    let detail_h = d.menu.selected.map_or(0.0, |s| detail_height(&items[s]) * k);
+    let detail_h = selected_detail_h(items, d.menu.selected) * k;
     let shift = |i: usize, r: R| if d.menu.selected.is_some_and(|s| i > s) { R { y: r.y + detail_h + gap, ..r } } else { r };
     let rows: Vec<R> = rows.into_iter().enumerate().map(|(i, r)| shift(i, r)).collect();
 
@@ -398,6 +400,11 @@ fn icon_button(ui: &mut Ui, id: u64, r: R, glyph: &str) -> bool {
     }
     ui.text(r, glyph, F::IconSmall, if resp.hovered { t::TEXT } else { t::MUTED }, 1);
     resp.clicked
+}
+
+/// Height of the selected item's details; 0 when nothing (or nothing that exists) is selected.
+fn selected_detail_h(items: &[MenuItem], selected: Option<usize>) -> f32 {
+    selected.and_then(|s| items.get(s)).map_or(0.0, detail_height)
 }
 
 fn detail_height(item: &MenuItem) -> f32 {
@@ -601,6 +608,15 @@ mod tests {
                 _ => "?".into(),
             })
             .collect()
+    }
+
+    #[test]
+    fn selection_past_the_end_has_no_details() {
+        // New group selects an item the frame's copy of the list doesn't have yet.
+        let v = items(3);
+        assert_eq!(selected_detail_h(&v, Some(3)), 0.0);
+        assert_eq!(selected_detail_h(&v, None), 0.0);
+        assert!(selected_detail_h(&v, Some(2)) > 0.0);
     }
 
     #[test]
