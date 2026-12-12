@@ -52,6 +52,16 @@ fn other_than_explorer(cmd: &str) -> Option<String> {
     (!exe.is_empty() && name != "explorer.exe").then(|| exe.to_string())
 }
 
+/// True when `exe` runs from a temporary copy an archive tool made under `temp`: Explorer's
+/// "Temp1_Pier-0.1.0.zip" folders, 7-Zip's "7zO…" and WinRAR's "Rar$EX…".
+pub fn inside_archive(exe: &std::path::Path, temp: &std::path::Path) -> bool {
+    let Ok(rest) = exe.strip_prefix(temp) else { return false };
+    rest.components().any(|c| {
+        let n = c.as_os_str().to_string_lossy().to_lowercase();
+        n.ends_with(".zip") || n.starts_with("7zo") || n.starts_with("rar$")
+    })
+}
+
 pub fn autostart_enabled() -> bool {
     let k = wide(RUN_KEY);
     let v = wide("Pier");
@@ -119,7 +129,18 @@ pub fn tell_pier_to_reload() {
 
 #[cfg(test)]
 mod tests {
-    use super::other_than_explorer;
+    use super::{inside_archive, other_than_explorer};
+    use std::path::Path;
+
+    #[test]
+    fn knows_when_it_runs_from_inside_a_zip() {
+        let temp = Path::new(r"C:\Users\u\AppData\Local\Temp");
+        assert!(inside_archive(Path::new(r"C:\Users\u\AppData\Local\Temp\Temp1_Pier-0.2.0.zip\Pier\pier.exe"), temp));
+        assert!(inside_archive(Path::new(r"C:\Users\u\AppData\Local\Temp\7zO8A1B\pier.exe"), temp));
+        assert!(!inside_archive(Path::new(r"C:\Users\u\AppData\Local\Temp\pier-target\release\pier.exe"), temp));
+        assert!(!inside_archive(Path::new(r"C:\Tools\Pier.zip\pier.exe"), temp));
+        assert!(!inside_archive(Path::new(r"C:\Tools\Pier\pier.exe"), temp));
+    }
 
     #[test]
     fn reads_which_app_opens_folders() {

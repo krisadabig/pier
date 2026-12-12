@@ -1081,6 +1081,14 @@ fn main() {
             return;
         }
 
+        // Opened straight from the zip: Windows ran a temporary copy, and settings saved beside it
+        // would be lost.
+        let full = |p: std::path::PathBuf| std::fs::canonicalize(&p).unwrap_or(p);
+        if std::env::current_exe().is_ok_and(|e| system::inside_archive(&full(e), &full(std::env::temp_dir()))) {
+            message_box("Extract the Pier folder first.\n\nRight-click the zip, choose Extract All, move the Pier folder somewhere permanent (for example C:\\Tools), then run pier.exe from there.");
+            return;
+        }
+
         let class = wide(CLASS);
         let running = FindWindowW(PCWSTR(class.as_ptr()), PCWSTR::null()).unwrap_or_default();
 
