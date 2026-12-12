@@ -477,15 +477,9 @@ impl App {
                 if wins.is_empty() {
                     return Do::Launch(path, args);
                 }
-                match wins.iter().position(|&w| w == prev) {
-                    Some(pos) if unsafe { !IsIconic(prev).as_bool() } => {
-                        if wins.len() > 1 {
-                            Do::Activate(wins[(pos + 1) % wins.len()])
-                        } else {
-                            Do::Minimize(prev)
-                        }
-                    }
-                    _ => Do::Activate(wins[0]),
+                match switch_to(&wins, prev, unsafe { IsIconic(prev).as_bool() }) {
+                    (w, true) => Do::Minimize(w),
+                    (w, false) => Do::Activate(w),
                 }
             }
             Action::Start => Do::Start,
@@ -566,6 +560,51 @@ impl App {
 }
 
 /// Work to do once the app is no longer borrowed (these can run their own message loops).
+/// Choosing an app that's open: its window to bring forward, and whether to minimize it instead.
+/// `wins` is front to back. If the app is already in front: with one window, minimize it; with
+/// several, bring the backmost one forward, so each choice goes to the next window (A, B, C → C,
+/// then B, then A) instead of flipping between the front two.
+fn switch_to<T: Copy + PartialEq>(wins: &[T], front: T, front_minimized: bool) -> (T, bool) {
+    if !wins.contains(&front) || front_minimized {
+        return (wins[0], false);
+    }
+    if wins.len() == 1 { (front, true) } else { (wins[wins.len() - 1], false) }
+}
+
+#[cfg(test)]
+mod switch_tests {
+    use super::switch_to;
+
+    /// Applies a choice to the window order (front first), like Windows would.
+    fn bring_forward(wins: &mut Vec<u32>, w: u32) {
+        wins.retain(|&x| x != w);
+        wins.insert(0, w);
+    }
+
+    #[test]
+    fn cycles_through_every_window() {
+        let mut wins = vec![1, 2, 3];
+        let mut seen = Vec::new();
+        for _ in 0..3 {
+            let (w, minimize) = switch_to(&wins, wins[0], false);
+            assert!(!minimize);
+            seen.push(w);
+            bring_forward(&mut wins, w);
+        }
+        seen.sort();
+        assert_eq!(seen, [1, 2, 3]);
+    }
+
+    #[test]
+    fn one_window_minimizes_and_others_come_forward() {
+        assert_eq!(switch_to(&[7], 7, false), (7, true));
+        assert_eq!(switch_to(&[7, 8], 7, false), (8, false));
+        // Another app is in front, or the app's window is minimized: bring its front window.
+        assert_eq!(switch_to(&[7, 8], 9, false), (7, false));
+        assert_eq!(switch_to(&[7, 8], 7, true), (7, false));
+    }
+}
+
 enum Do {
     Nothing,
     Launch(String, Option<String>),
