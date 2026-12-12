@@ -1114,6 +1114,7 @@ fn main() {
         }
 
         restore_taskbar_once();
+        system::fix_moved_autostart();
 
         let hinst: HINSTANCE = GetModuleHandleW(None).unwrap_or_default().into();
         let wc = WNDCLASSEXW {

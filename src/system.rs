@@ -68,6 +68,22 @@ pub fn autostart_enabled() -> bool {
     unsafe { RegGetValueW(HKEY_CURRENT_USER, PCWSTR(k.as_ptr()), PCWSTR(v.as_ptr()), RRF_RT_REG_SZ, None, None, None) == ERROR_SUCCESS }
 }
 
+/// After the Pier folder moved: point Start with Windows at this copy, if the copy it named is
+/// gone. A second copy that still exists (a test build) keeps its own setting.
+pub fn fix_moved_autostart() {
+    let k = wide(RUN_KEY);
+    let v = wide("Pier");
+    let mut buf = vec![0u16; 1024];
+    let mut len = (buf.len() * 2) as u32;
+    let ok = unsafe {
+        RegGetValueW(HKEY_CURRENT_USER, PCWSTR(k.as_ptr()), PCWSTR(v.as_ptr()), RRF_RT_REG_SZ, None, Some(buf.as_mut_ptr() as *mut _), Some(&mut len))
+    } == ERROR_SUCCESS;
+    let target = crate::util::from_wide(&buf);
+    if ok && !std::path::Path::new(target.trim().trim_matches('"')).exists() {
+        set_autostart(true);
+    }
+}
+
 pub fn set_autostart(on: bool) {
     let k = wide(RUN_KEY);
     let v = wide("Pier");
