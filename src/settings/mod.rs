@@ -212,7 +212,7 @@ impl Win {
         let k = self.k();
         let before = self.d.cfg.clone();
         let page_before = self.d.page;
-        let modal = self.d.menu.picker.is_some() && self.d.page == Page::Menu;
+        let modal = (self.d.menu.picker.is_some() && self.d.page == Page::Menu) || self.d.about.confirm.is_some();
         let base_input = if modal { Input::none() } else { self.input };
         self.mem.no_edits = modal;
 
@@ -294,7 +294,11 @@ impl Win {
         if modal {
             self.mem.no_edits = false;
             let mut ui = Ui { pm: &mut self.pm, mem: &mut self.mem, inp: self.input, ox: 0.0, oy: 0.0, scroll: 0.0, view: full, x: 0.0, y: 0.0, w };
-            menu::picker(&mut ui, &mut self.d);
+            if self.d.about.confirm.is_some() {
+                pages::confirm(&mut ui, &mut self.d);
+            } else {
+                menu::picker(&mut ui, &mut self.d);
+            }
         }
         if let Some(toast) = &self.d.toast {
             if toast.since.elapsed().as_secs_f32() > 6.0 {
@@ -523,6 +527,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
                         w.d.undo();
                     } else if key == VK_ESCAPE {
                         w.d.menu.picker = None;
+                        w.d.about.confirm = None;
                     } else if key == VK_DELETE && w.d.page == Page::Menu {
                         w.d.change(menu::remove_selected);
                     }

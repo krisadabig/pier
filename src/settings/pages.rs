@@ -125,8 +125,8 @@ pub struct About {
     /// What the update is doing right now.
     pub installing: Option<String>,
     pub install_error: Option<String>,
-    pub confirm_reset: bool,
-    pub confirm_remove: bool,
+    /// The confirm box showing, if any.
+    pub confirm: Option<Confirm>,
     /// Pier was removed from this PC: nothing may be saved again.
     pub removed: bool,
 }
@@ -277,16 +277,8 @@ pub fn about(ui: &mut Ui, d: &mut Data) {
         Some(1) => util::show_in_folder(&path),
         _ => {}
     }
-    let label = if d.about.confirm_reset { ("Click again to restore", Style::Danger) } else { ("Restore…", Style::Secondary) };
-    if ui.action_row(id("reset"), None, "Restore defaults", "Start over with the default menu. You can undo this.", &[label]).is_some() {
-        if d.about.confirm_reset {
-            d.about.confirm_reset = false;
-            let _ = config::write_atomic(&config::config_dir().join("config.backup.json"), &serde_json::to_string_pretty(&d.cfg).unwrap_or_default());
-            d.cfg = config::defaults();
-            d.toast("Settings restored to defaults".into(), true);
-        } else {
-            d.about.confirm_reset = true;
-        }
+    if ui.action_row(id("reset"), None, "Restore defaults", "Start over with the default menu. You can undo this.", &[("Restore…", Style::Secondary)]).is_some() {
+        d.about.confirm = Some(Confirm::Restore);
     }
     let repo = format!("https://github.com/{}", update::REPO);
     if ui.action_row(id("repo"), None, "Source code", &repo, &[("Open", Style::Ghost)]).is_some() {
@@ -294,13 +286,66 @@ pub fn about(ui: &mut Ui, d: &mut Data) {
     }
 
     ui.section("Remove");
-    let label = if d.about.confirm_remove { ("Click again to remove", Style::Danger) } else { ("Remove…", Style::Secondary) };
-    if ui.action_row(id("remove"), None, "Remove Pier from this PC", "Closes Pier, turns off Start with Windows and deletes its settings. Then you delete the Pier folder.", &[label]).is_some() {
-        if d.about.confirm_remove {
-            remove_from_pc();
-            d.about.removed = true;
-        } else {
-            d.about.confirm_remove = true;
+    if ui.action_row(id("remove"), None, "Remove Pier from this PC", "Closes Pier, turns off Start with Windows and deletes its settings. Then you delete the Pier folder.", &[("Remove…", Style::Secondary)]).is_some() {
+        d.about.confirm = Some(Confirm::Remove);
+    }
+}
+
+/// A question asked over the window before something hard to take back.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Confirm {
+    Restore,
+    Remove,
+}
+
+/// The confirm box, drawn over the whole window like the Add dialog.
+pub fn confirm(ui: &mut Ui, d: &mut Data) {
+    let Some(which) = d.about.confirm else { return };
+    let (title, body, action) = match which {
+        Confirm::Restore => ("Restore defaults?", "Your menu and settings go back to how they were on first run. You can undo this.", "Restore"),
+        Confirm::Remove => (
+            "Remove Pier from this PC?",
+            "Pier closes, Start with Windows is turned off, and your settings are deleted. Then the Pier folder opens so you can delete it.",
+            "Remove",
+        ),
+    };
+    let k = ui.k();
+    let (w, h) = (ui.view.w, ui.view.h);
+    ui.fill(R::new(0.0, 0.0, w, h), 0.0, (0, 0, 0, 0.5));
+    let pad = 24.0 * k;
+    let bw = (440.0 * k).min(w - 40.0 * k);
+    let lines = ui.mem.wrap(body, F::Body, bw - 2.0 * pad);
+    let line_h = 22.0 * k;
+    let bh = pad + 30.0 * k + lines.len() as f32 * line_h + 24.0 * k + 34.0 * k + pad;
+    let b = R::new((w - bw) / 2.0, (h - bh) / 2.0, bw, bh);
+    ui.fill(b, 10.0 * k, (38, 38, 44, 1.0));
+    ui.stroke(b, 10.0 * k, 1.0, (255, 255, 255, 0.12));
+    let x = b.x + pad;
+    let mut y = b.y + pad;
+    ui.text(R::new(x, y, bw - 2.0 * pad, 26.0 * k), title, F::Strong, t::TEXT, 0);
+    y += 30.0 * k;
+    for line in &lines {
+        ui.text(R::new(x, y, bw - 2.0 * pad, line_h), line, F::Body, t::MUTED, 0);
+        y += line_h;
+    }
+    y += 24.0 * k;
+    let (aw, cw) = (ui.button_w(action), ui.button_w("Cancel"));
+    let ax = b.right() - pad - aw;
+    if ui.button(id("confirm-cancel"), R::new(ax - 8.0 * k - cw, y, cw, 34.0 * k), "Cancel", Style::Secondary) {
+        d.about.confirm = None;
+    }
+    if ui.button(id("confirm-ok"), R::new(ax, y, aw, 34.0 * k), action, Style::Danger) {
+        d.about.confirm = None;
+        match which {
+            Confirm::Restore => {
+                let _ = config::write_atomic(&config::config_dir().join("config.backup.json"), &serde_json::to_string_pretty(&d.cfg).unwrap_or_default());
+                d.cfg = config::defaults();
+                d.toast("Settings restored to defaults".into(), true);
+            }
+            Confirm::Remove => {
+                remove_from_pc();
+                d.about.removed = true;
+            }
         }
     }
 }
