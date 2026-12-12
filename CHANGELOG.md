@@ -16,6 +16,10 @@
   through all of them.
 - **Fixed:** dragging a menu item right after Delete or Ctrl+Z could close Settings or move the wrong item.
 - **Fixed:** the Size and Hold sliders didn't reach the full ranges the settings file allows.
+- **Fixed:** an update could report success while the old version was still running; it now waits
+  for the old Pier to exit and checks that the new one really started.
+- **Safer updates:** the signature now names the version, so an older signed Pier can't be
+  installed as a newer one.
 
 ## 0.1.0
 
