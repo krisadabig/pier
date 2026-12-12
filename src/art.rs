@@ -42,30 +42,37 @@ pub fn item_look(
     cache: &mut IconCache,
 ) -> (String, Option<Pixmap>) {
     let custom = item.icon.clone().filter(|c| !c.trim().is_empty());
+    let icon = match &item.action {
+        Action::Open { path, .. } => match &custom {
+            Some(c) => cached_icon(cache, c, true, px),
+            None => cached_icon(cache, path, false, px),
+        },
+        Action::Start => start_icon(px),
+        Action::Downloads => match custom.or_else(|| cfg.downloads.icon.clone().filter(|c| !c.trim().is_empty())) {
+            Some(c) => cached_icon(cache, &c, true, px),
+            None => cached_icon(cache, downloads_dir, false, px),
+        },
+        Action::RecycleBin => icons::trash_icon(trash_full, px),
+        Action::Submenu { .. } => match &custom {
+            Some(c) => cached_icon(cache, c, true, px),
+            None => pie::more_icon(px),
+        },
+    };
+    (item_name(item), icon)
+}
+
+/// The name a menu item shows: its own, or one from what it opens. Loads no icons.
+pub fn item_name(item: &MenuItem) -> String {
+    if let Some(n) = &item.name {
+        return n.clone();
+    }
     match &item.action {
-        Action::Open { path, .. } => {
-            let icon = match &custom {
-                Some(c) => cached_icon(cache, c, true, px),
-                None => cached_icon(cache, path, false, px),
-            };
-            (item.name.clone().unwrap_or_else(|| icons::display_name(path)), icon)
-        }
-        Action::Start => (item.name.clone().unwrap_or("Start".into()), start_icon(px)),
-        Action::Downloads => {
-            let icon = match custom.or_else(|| cfg.downloads.icon.clone().filter(|c| !c.trim().is_empty())) {
-                Some(c) => cached_icon(cache, &c, true, px),
-                None => cached_icon(cache, downloads_dir, false, px),
-            };
-            (item.name.clone().unwrap_or("Downloads".into()), icon)
-        }
-        Action::RecycleBin => (item.name.clone().unwrap_or("Recycle Bin".into()), icons::trash_icon(trash_full, px)),
-        Action::Submenu { .. } => {
-            let icon = match &custom {
-                Some(c) => cached_icon(cache, c, true, px),
-                None => pie::more_icon(px),
-            };
-            (item.name.clone().unwrap_or(if custom.is_some() { "Group".into() } else { "More".into() }), icon)
-        }
+        Action::Open { path, .. } => icons::display_name(path),
+        Action::Start => "Start".into(),
+        Action::Downloads => "Downloads".into(),
+        Action::RecycleBin => "Recycle Bin".into(),
+        Action::Submenu { .. } if item.icon.as_deref().is_some_and(|c| !c.trim().is_empty()) => "Group".into(),
+        Action::Submenu { .. } => "More".into(),
     }
 }
 

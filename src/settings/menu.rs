@@ -75,10 +75,6 @@ fn valid_path(cfg: &Config, path: &[usize]) -> Vec<usize> {
     out
 }
 
-fn name_of(d: &mut Data, item: &MenuItem) -> String {
-    art::item_look(item, &d.cfg, &d.downloads_dir.clone(), false, 1, &mut Default::default()).0
-}
-
 fn detail_of(item: &MenuItem) -> String {
     match &item.action {
         Action::Open { path, .. } => path.clone(),
@@ -137,7 +133,7 @@ fn remove(d: &mut Data, i: usize) {
     let item = lv.remove(i);
     let n = lv.len();
     d.menu.selected = if n == 0 { None } else { Some(i.min(n - 1)) };
-    let name = name_of(d, &item);
+    let name = art::item_name(&item);
     d.toast(format!("Removed {name}"), true);
 }
 
@@ -197,7 +193,7 @@ pub fn page(ui: &mut Ui, d: &mut Data) {
         let mut v = d.cfg.menu().to_vec();
         for &i in &path {
             let it = v[i].clone();
-            crumbs.push(name_of(d, &it));
+            crumbs.push(art::item_name(&it));
             if let Action::Submenu { items } = it.action {
                 v = items;
             }
@@ -442,7 +438,7 @@ fn details(ui: &mut Ui, d: &mut Data, i: usize, item: &MenuItem, r: R) {
     // Name (empty = the default name).
     label(ui, y, "Name");
     let mut name = item.name.clone().unwrap_or_default();
-    let default_name = art::item_look(&MenuItem { name: None, ..item.clone() }, &d.cfg, &d.downloads_dir.clone(), false, 1, &mut Default::default()).0;
+    let default_name = art::item_name(&MenuItem { name: None, ..item.clone() });
     if ui.edit(id("ed-name"), R::new(fx, y, fw, 32.0 * k), bind, &mut name, &default_name) {
         let n = name.trim().to_string();
         level(&mut d.cfg, &path)[i].name = (!n.is_empty()).then_some(n);
