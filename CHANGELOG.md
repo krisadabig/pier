@@ -18,6 +18,7 @@
 - **Fixed:** the Size and Hold sliders didn't reach the full ranges the settings file allows.
 - **Fixed:** an update could report success while the old version was still running; it now waits
   for the old Pier to exit and checks that the new one really started.
+- **Fixed:** with Downloads pinned to the taskbar, the first-run menu showed Downloads twice.
 - **Safer updates:** the signature now names the version, so an older signed Pier can't be
   installed as a newer one.
 

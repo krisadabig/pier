@@ -284,7 +284,19 @@ fn taskbar_pins() -> Vec<Pinned> {
         .filter(|p| p.extension().is_some_and(|x| x.eq_ignore_ascii_case("lnk")))
         .collect();
     v.sort();
-    v.into_iter().map(|p| Pinned { path: p.to_string_lossy().into_owned(), ..Default::default() }).collect()
+    // The menu already has its own Downloads item, so a pinned Downloads folder would show twice.
+    let downloads = crate::system::downloads_folder();
+    v.into_iter()
+        .map(|p| p.to_string_lossy().into_owned())
+        .filter(|p| !same_folder(&crate::icons::resolve_target(p), &downloads))
+        .map(|path| Pinned { path, ..Default::default() })
+        .collect()
+}
+
+/// Whether two folder paths are the same folder, ignoring case and a trailing backslash.
+fn same_folder(a: &str, b: &str) -> bool {
+    let norm = |s: &str| s.trim_end_matches(['\\', '/']).replace('/', "\\").to_lowercase();
+    !a.is_empty() && norm(a) == norm(b)
 }
 
 // ----- where the button sits (kept apart from config.json so dragging never rewrites it) -----
@@ -340,6 +352,17 @@ mod tests {
         assert_eq!(choose_dir(Some(beside), appdata.clone(), |_| true), beside);
         assert_eq!(choose_dir(Some(beside), appdata.clone(), |_| false), appdata);
         assert_eq!(choose_dir(None, appdata.clone(), |_| true), appdata);
+    }
+
+    #[test]
+    fn recognises_the_downloads_folder() {
+        let dl = r"C:\Users\u\Downloads";
+        assert!(same_folder(r"C:\Users\u\Downloads", dl));
+        assert!(same_folder(r"c:\users\U\downloads\", dl));
+        assert!(same_folder("C:/Users/u/Downloads", dl));
+        assert!(!same_folder(r"C:\Users\u\Downloads\old", dl));
+        assert!(!same_folder(r"C:\Users\u\Documents", dl));
+        assert!(!same_folder("", ""), "an unreadable shortcut is never treated as Downloads");
     }
 
     #[test]
