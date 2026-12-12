@@ -11,6 +11,11 @@
   names that app and shows its icon.
 - **Faster Settings.** The Add dialog opens and scrolls smoothly, and Settings uses less memory.
 - **Fixed:** the last menu item's details covered the note under the list.
+- **Fixed:** New group closed the Settings window.
+- **Fixed:** choosing an app with three or more windows only flipped between the front two; it now cycles
+  through all of them.
+- **Fixed:** dragging a menu item right after Delete or Ctrl+Z could close Settings or move the wrong item.
+- **Fixed:** the Size and Hold sliders didn't reach the full ranges the settings file allows.
 
 ## 0.1.0
 
